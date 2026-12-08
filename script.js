@@ -1,787 +1,1266 @@
-// ===== LENIS SMOOTH SCROLL =====
-const lenis = new Lenis({
-    duration: 1.2,
-    easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-    direction: 'vertical',
-    gestureDirection: 'vertical',
-    smooth: true,
-    mouseMultiplier: 1,
-    smoothTouch: false,
-    touchMultiplier: 2,
-    infinite: false,
-})
-
-function raf(time) {
-    lenis.raf(time)
-    requestAnimationFrame(raf)
-}
-
-requestAnimationFrame(raf)
-
-// Integrate Lenis with GSAP ScrollTrigger
-if (typeof ScrollTrigger !== 'undefined') {
-    lenis.on('scroll', ScrollTrigger.update)
-
-    gsap.ticker.add((time) => {
-        lenis.raf(time * 1000)
-    })
-
-    gsap.ticker.lagSmoothing(0, 0)
-}
-
-// Preloader
-window.addEventListener('load', () => {
-    const preloader = document.getElementById('preloader');
-    setTimeout(() => {
-        preloader.classList.add('fade-out');
-        setTimeout(() => {
-            preloader.style.display = 'none';
-        }, 800);
-    }, 2000);
-});
-
-// ===== NAVIGATION =====
-const navbar = document.getElementById('navbar');
-const navMenu = document.getElementById('navMenu');
-const hamburger = document.getElementById('hamburger');
-const navLinks = document.querySelectorAll('.nav-link');
-
-// Sticky navbar on scroll
-window.addEventListener('scroll', () => {
-    if (window.scrollY > 50) {
-        navbar.classList.add('scrolled');
-    } else {
-        navbar.classList.remove('scrolled');
-    }
-});
-
-// Mobile menu toggle
-hamburger.addEventListener('click', () => {
-    hamburger.classList.toggle('active');
-    navMenu.classList.toggle('active');
-});
-
-// Close mobile menu when clicking a link
-navLinks.forEach(link => {
-    link.addEventListener('click', () => {
-        hamburger.classList.remove('active');
-        navMenu.classList.remove('active');
-    });
-});
-
-// Active nav link on scroll
-const sections = document.querySelectorAll('section');
-const navObserverOptions = {
-    threshold: 0.3,
-    rootMargin: "-20% 0px -40% 0px"
-};
-
-const navObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting) {
-            const id = entry.target.getAttribute('id');
-            navLinks.forEach(link => {
-                link.classList.remove('active');
-                if (link.getAttribute('href') === `#${id}`) {
-                    link.classList.add('active');
-                }
-            });
-        }
-    });
-}, navObserverOptions);
-
-sections.forEach(section => {
-    navObserver.observe(section);
-});
-
-// ===== GSAP HERO ANIMATIONS =====
-function initHeroAnimations() {
-    // Split text into characters for the massive title
-    const titleLines = document.querySelectorAll('.hero-title-massive span');
-    
-    if (typeof SplitType !== 'undefined' && titleLines.length) {
-        titleLines.forEach(line => {
-            new SplitType(line, { types: 'chars', tagName: 'span' });
-        });
-        
-        gsap.from('.hero-title-massive .char', {
-            y: 100,
-            opacity: 0,
-            rotationZ: 10,
-            duration: 1.2,
-            stagger: 0.05,
-            ease: 'power4.out',
-            delay: 1.5 // Wait for preloader
-        });
-    }
-
-    gsap.from('.hero-greeting', {
-        y: 20,
-        opacity: 0,
-        duration: 1,
-        ease: 'power3.out',
-        delay: 1.2
-    });
-
-    gsap.from('.hero-bottom-info', {
-        y: 30,
-        opacity: 0,
-        duration: 1,
-        ease: 'power3.out',
-        delay: 2.2
-    });
-}
-
-// Call animations after preloader
-window.addEventListener('load', () => {
-    initHeroAnimations();
-});
-
-// ===== INTERSECTION OBSERVER FOR ANIMATIONS =====
-const observerOptions = {
-    threshold: 0.1,
-    rootMargin: '0px 0px -100px 0px'
-};
-
-const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting) {
-            entry.target.classList.add('visible');
-            entry.target.classList.remove('hidden');
-        }
-    });
-}, observerOptions);
-
-// Observe all sections and cards
-const animatedElements = document.querySelectorAll(
-    '.skill-card, .project-card, .timeline-item, .contact-card, .about-card, .stat-item'
-);
-
-animatedElements.forEach(el => {
-    el.classList.add('hidden');
-    observer.observe(el);
-});
-
-// ===== COUNTER ANIMATION =====
-const counters = document.querySelectorAll('.stat-number');
-let hasAnimated = false;
-
-const counterObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting && !hasAnimated) {
-            hasAnimated = true;
-            counters.forEach(counter => {
-                const target = parseInt(counter.getAttribute('data-target'));
-                const increment = target / 100;
-                let current = 0;
-
-                const updateCounter = () => {
-                    current += increment;
-                    if (current < target) {
-                        counter.textContent = Math.ceil(current);
-                        setTimeout(updateCounter, 20);
-                    } else {
-                        counter.textContent = target + '+';
-                    }
-                };
-
-                updateCounter();
-            });
-        }
-    });
-}, { threshold: 0.5 });
-
-const aboutSection = document.querySelector('.about-stats');
-if (aboutSection) {
-    counterObserver.observe(aboutSection);
-}
-
-// ===== SKILL PROGRESS BARS =====
-const progressBars = document.querySelectorAll('.progress-bar');
-
-const progressObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting) {
-            const progressBar = entry.target;
-            const progress = progressBar.getAttribute('data-progress');
-            progressBar.style.width = progress + '%';
-        }
-    });
-}, { threshold: 0.5 });
-
-progressBars.forEach(bar => {
-    progressObserver.observe(bar);
-});
-
-// ===== SMOOTH SCROLL (Updated for Lenis) =====
-document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-    anchor.addEventListener('click', function (e) {
-        e.preventDefault();
-        const target = document.querySelector(this.getAttribute('href'));
-        if (target) {
-            lenis.scrollTo(target, { offset: -80 });
-        }
-    });
-});
-
-// ===== CONTACT FORM WITH FORMSPREE =====
-const contactForm = document.getElementById('contactForm');
-const formStatus = document.querySelector('.form-status');
-
-if (contactForm && formStatus) {
-    contactForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-
-        const formData = new FormData(contactForm);
-        const submitBtn = contactForm.querySelector('.btn-submit');
-        const originalHTML = submitBtn.innerHTML;
-
-        // Disable button
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span>Sending...</span>';
-
-        try {
-            const response = await fetch(contactForm.action, {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'Accept': 'application/json'
-                }
-            });
-
-            if (response.ok) {
-                formStatus.innerHTML = '<p class="success">✅ Message sent successfully! I\'ll get back to you soon.</p>';
-                contactForm.reset();
-            } else {
-                formStatus.innerHTML = '<p class="error">❌ Oops! Something went wrong. Please try again.</p>';
-            }
-        } catch (error) {
-            formStatus.innerHTML = '<p class="error">❌ Network error. Please try again later.</p>';
-        }
-
-        // Re-enable button
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = originalHTML;
-
-        // Clear status after 5 seconds
-        setTimeout(() => {
-            formStatus.innerHTML = '';
-        }, 5000);
-    });
-}
-
-// ===== SCROLL TO TOP BUTTON =====
-const scrollTopBtn = document.getElementById('scrollTopBtn');
-
-if (scrollTopBtn) {
-    window.addEventListener('scroll', () => {
-        if (window.scrollY > 500) {
-            scrollTopBtn.classList.add('visible');
-        } else {
-            scrollTopBtn.classList.remove('visible');
-        }
-    });
-
-    scrollTopBtn.addEventListener('click', () => {
-        window.scrollTo({
-            top: 0,
-            behavior: 'smooth'
-        });
-    });
-}
-
-// ===== SUPERIOR CUSTOM CURSOR =====
-const cursor = document.createElement('div');
-cursor.classList.add('custom-cursor');
-document.body.appendChild(cursor);
-
-let mouseX = 0;
-let mouseY = 0;
-let cursorX = 0;
-let cursorY = 0;
-
-document.addEventListener('mousemove', (e) => {
-    mouseX = e.clientX;
-    mouseY = e.clientY;
-});
-
-function animateCursor() {
-    const speed = 0.2;
-    cursorX += (mouseX - cursorX) * speed;
-    cursorY += (mouseY - cursorY) * speed;
-    cursor.style.transform = `translate3d(${cursorX}px, ${cursorY}px, 0)`;
-    requestAnimationFrame(animateCursor);
-}
-
-animateCursor();
-
-// Add hover effect to interactive elements
-const interactiveElements = document.querySelectorAll('a, button, .btn, .project-card, .skill-card');
-interactiveElements.forEach(el => {
-    el.addEventListener('mouseenter', () => {
-        cursor.classList.add('hovering');
-    });
-    el.addEventListener('mouseleave', () => {
-        cursor.classList.remove('hovering');
-    });
-});
-
-// ===== INTERACTIVE NOISE/PARTICLE HERO CANVAS =====
-const _canvas = document.getElementById('hero-canvas');
-if(_canvas) {
-    const _ctx = _canvas.getContext('2d');
-    let width, height;
-    let particles = [];
-
-    function initCanvas() {
-        width = _canvas.width = window.innerWidth;
-        height = _canvas.height = window.innerHeight;
-        particles = [];
-        for(let i=0; i<100; i++) {
-            particles.push({
-                x: Math.random() * width,
-                y: Math.random() * height,
-                size: Math.random() * 2,
-                speedX: (Math.random() - 0.5) * 0.5,
-                speedY: (Math.random() - 0.5) * 0.5,
-                opacity: Math.random() * 0.5
-            });
-        }
-    }
-
-    function animateCanvas() {
-        _ctx.clearRect(0, 0, width, height);
-        _ctx.fillStyle = 'rgba(255, 255, 255, 1)';
-        
-        // Draw noise
-        for(let i=0; i<particles.length; i++) {
-            let p = particles[i];
-            
-            // Mouse repulse
-            let dx = mouseX - p.x;
-            let dy = mouseY - p.y;
-            let dist = Math.sqrt(dx*dx + dy*dy);
-            if(dist < 150) {
-                p.x -= dx * 0.02;
-                p.y -= dy * 0.02;
-            }
-
-            p.x += p.speedX;
-            p.y += p.speedY;
-
-            if(p.x < 0) p.x = width;
-            if(p.x > width) p.x = 0;
-            if(p.y < 0) p.y = height;
-            if(p.y > height) p.y = 0;
-
-            _ctx.globalAlpha = p.opacity;
-            _ctx.beginPath();
-            _ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-            _ctx.fill();
-        }
-        
-        requestAnimationFrame(animateCanvas);
-    }
-
-    initCanvas();
-    animateCanvas();
-    window.addEventListener('resize', initCanvas);
-}
-
-console.log('Portfolio loaded successfully! 🚀');
-
-// ===== PROJECTS HORIZONTAL SCROLL =====
-function initHorizontalScroll() {
-    const track = document.getElementById('projects-track');
-    const container = document.querySelector('.projects-horizontal-section');
-    
-    if (track && container && typeof ScrollTrigger !== 'undefined') {
-        const getScrollAmount = () => {
-            let trackWidth = track.scrollWidth;
-            return -(trackWidth - window.innerWidth);
-        };
-
-        const tween = gsap.to(track, {
-            x: getScrollAmount,
-            ease: "none"
-        });
-
-        ScrollTrigger.create({
-            trigger: container,
-            start: "top top",
-            end: () => `+=${getScrollAmount() * -1}`,
-            pin: true,
-            animation: tween,
-            scrub: 1,
-            invalidateOnRefresh: true
-        });
-    }
-}
-
-// ===== THEME COLOR CUSTOMIZER =====
-const colorPicker = document.getElementById('accentColorPicker');
-if (colorPicker) {
-    // Load saved color
-    const savedColor = localStorage.getItem('themeColor');
-    if (savedColor) {
-        document.documentElement.style.setProperty('--primary', savedColor);
-        document.documentElement.style.setProperty('--gradient-primary', `linear-gradient(135deg, ${savedColor} 0%, #3b82f6 100%)`);
-        colorPicker.value = savedColor;
-    }
-
-    colorPicker.addEventListener('input', (e) => {
-        const newColor = e.target.value;
-        document.documentElement.style.setProperty('--primary', newColor);
-        document.documentElement.style.setProperty('--gradient-primary', `linear-gradient(135deg, ${newColor} 0%, #3b82f6 100%)`);
-        localStorage.setItem('themeColor', newColor);
-    });
-}
-
-// Initialize scripts
-window.addEventListener('load', () => {
-    initHeroAnimations();
-    initHorizontalScroll();
-});
-
-// ===== SCROLL PROGRESS BAR =====
-const scrollProgress = document.getElementById('scrollProgress');
-
-window.addEventListener('scroll', () => {
-    const windowHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-    const scrolled = (window.scrollY / windowHeight) * 100;
-    scrollProgress.style.width = scrolled + '%';
-});
-
-// ===== THEME TOGGLE =====
-const themeToggle = document.getElementById('themeToggle');
-const sunIcon = document.querySelector('.sun-icon');
-const moonIcon = document.querySelector('.moon-icon');
-
-// Check for saved theme preference
-const savedTheme = localStorage.getItem('theme') || 'dark';
-if (savedTheme === 'light') {
-    document.body.classList.add('light-theme');
-    sunIcon.classList.add('hidden');
-    moonIcon.classList.remove('hidden');
-}
-
-themeToggle.addEventListener('click', () => {
-    document.body.classList.toggle('light-theme');
-    sunIcon.classList.toggle('hidden');
-    moonIcon.classList.toggle('hidden');
-
-    // Save preference
-    const theme = document.body.classList.contains('light-theme') ? 'light' : 'dark';
-    localStorage.setItem('theme', theme);
-
-    // Add animation effect
-    themeToggle.style.transform = 'scale(0.9) rotate(180deg)';
-    setTimeout(() => {
-        themeToggle.style.transform = 'scale(1) rotate(0deg)';
-    }, 300);
-
-    // Trigger confetti effect on theme change
-    createThemeChangeEffect();
-});
-
-// Keyboard shortcut for theme toggle (Ctrl/Cmd + Shift + L)
-document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'L') {
-        e.preventDefault();
-        themeToggle.click();
-    }
-});
-
-// Theme change visual effect
-function createThemeChangeEffect() {
-    const colors = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b'];
-    for (let i = 0; i < 20; i++) {
-        const particle = document.createElement('div');
-        particle.style.position = 'fixed';
-        particle.style.left = themeToggle.getBoundingClientRect().left + 30 + 'px';
-        particle.style.top = themeToggle.getBoundingClientRect().top + 30 + 'px';
-        particle.style.width = '8px';
-        particle.style.height = '8px';
-        particle.style.borderRadius = '50%';
-        particle.style.background = colors[Math.floor(Math.random() * colors.length)];
-        particle.style.pointerEvents = 'none';
-        particle.style.zIndex = '10000';
-        particle.style.transition = 'all 0.8s ease-out';
-        document.body.appendChild(particle);
-
-        const angle = (Math.PI * 2 * i) / 20;
-        const velocity = 50 + Math.random() * 50;
-
-        setTimeout(() => {
-            particle.style.transform = `translate(${Math.cos(angle) * velocity}px, ${Math.sin(angle) * velocity}px)`;
-            particle.style.opacity = '0';
-        }, 10);
-
-        setTimeout(() => {
-            particle.remove();
-        }, 800);
-    }
-}
-
-// ===== MOBILE TOUCH RIPPLE EFFECT =====
-const canvas = document.getElementById('rippleCanvas');
-const ctx = canvas.getContext('2d');
-canvas.width = window.innerWidth;
-canvas.height = window.innerHeight;
-
-let ripples = [];
-
-class Ripple {
-    constructor(x, y) {
-        this.x = x;
-        this.y = y;
-        this.radius = 0;
-        this.maxRadius = 100;
-        this.speed = 3;
-        this.opacity = 1;
-    }
-
-    update() {
-        this.radius += this.speed;
-        this.opacity = 1 - (this.radius / this.maxRadius);
-    }
-
-    draw() {
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(99, 102, 241, ${this.opacity})`;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-    }
-}
-
-function addRipple(x, y) {
-    ripples.push(new Ripple(x, y));
-}
-
-function animateRipples() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    ripples = ripples.filter(ripple => ripple.radius < ripple.maxRadius);
-
-    ripples.forEach(ripple => {
-        ripple.update();
-        ripple.draw();
-    });
-
-    requestAnimationFrame(animateRipples);
-}
-
-animateRipples();
-
-// Touch events for mobile
-document.addEventListener('touchstart', (e) => {
-    const touch = e.touches[0];
-    addRipple(touch.clientX, touch.clientY);
-});
-
-// Click events for desktop
-document.addEventListener('click', (e) => {
-    addRipple(e.clientX, e.clientY);
-});
-
-// Resize canvas
-window.addEventListener('resize', () => {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-});
-
-// ===== 3D TILT EFFECT =====
-const tiltElements = document.querySelectorAll('[data-tilt]');
-
-tiltElements.forEach(element => {
-    element.addEventListener('mousemove', (e) => {
-        const rect = element.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-
-        const centerX = rect.width / 2;
-        const centerY = rect.height / 2;
-
-        const rotateX = (y - centerY) / 10;
-        const rotateY = (centerX - x) / 10;
-
-        element.style.setProperty('--tilt-x', `${rotateX}deg`);
-        element.style.setProperty('--tilt-y', `${rotateY}deg`);
-    });
-
-    element.addEventListener('mouseleave', () => {
-        element.style.setProperty('--tilt-x', '0deg');
-        element.style.setProperty('--tilt-y', '0deg');
-    });
-});
-
-// ===== MAGNETIC BUTTON EFFECT =====
-const magneticButtons = document.querySelectorAll('.btn-magnetic');
-
-magneticButtons.forEach(button => {
-    button.addEventListener('mousemove', (e) => {
-        const rect = button.getBoundingClientRect();
-        const x = e.clientX - rect.left - rect.width / 2;
-        const y = e.clientY - rect.top - rect.height / 2;
-
-        button.style.transform = `translate(${x * 0.3}px, ${y * 0.3}px)`;
-    });
-
-    button.addEventListener('mouseleave', () => {
-        button.style.transform = 'translate(0, 0)';
-    });
-});
-
-// ===== PARALLAX EFFECT FOR SECTIONS =====
-window.addEventListener('scroll', () => {
-    const scrolled = window.scrollY;
-
-    document.querySelectorAll('.parallax-section').forEach((section, index) => {
-        const speed = (index + 1) * 0.05;
-        const offset = scrolled * speed;
-        section.style.setProperty('--parallax-offset', `${offset}px`);
-    });
-});
-
-// ===== ENHANCED MOBILE GESTURES =====
-let touchStartX = 0;
-let touchStartY = 0;
-
-document.addEventListener('touchstart', (e) => {
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
-});
-
-document.addEventListener('touchmove', (e) => {
-    if (!touchStartX || !touchStartY) return;
-
-    const touchEndX = e.touches[0].clientX;
-    const touchEndY = e.touches[0].clientY;
-
-    const diffX = touchStartX - touchEndX;
-    const diffY = touchStartY - touchEndY;
-
-    // Swipe detection (optional - can be used for navigation)
-    if (Math.abs(diffX) > Math.abs(diffY)) {
-        if (diffX > 50) {
-            // Swipe left
-        } else if (diffX < -50) {
-            // Swipe right
-        }
-    }
-});
-
-// ===== SHAKE TO REFRESH (MOBILE) =====
-let lastX = 0, lastY = 0, lastZ = 0;
-let shakeThreshold = 15;
-
-if (window.DeviceMotionEvent) {
-    window.addEventListener('devicemotion', (e) => {
-        const acceleration = e.accelerationIncludingGravity;
-        const x = acceleration.x;
-        const y = acceleration.y;
-        const z = acceleration.z;
-
-        const deltaX = Math.abs(x - lastX);
-        const deltaY = Math.abs(y - lastY);
-        const deltaZ = Math.abs(z - lastZ);
-
-        if (deltaX > shakeThreshold || deltaY > shakeThreshold || deltaZ > shakeThreshold) {
-            // Shake detected - add fun animation
-            document.body.style.animation = 'shake 0.5s';
-            setTimeout(() => {
-                document.body.style.animation = '';
-            }, 500);
-        }
-
-        lastX = x;
-        lastY = y;
-        lastZ = z;
-    });
-}
-
-// ===== INTERSECTION OBSERVER FOR STAGGER ANIMATIONS =====
-const staggerObserver = new IntersectionObserver((entries) => {
-    entries.forEach((entry, index) => {
-        if (entry.isIntersecting) {
-            setTimeout(() => {
-                entry.target.style.opacity = '1';
-                entry.target.style.transform = 'translateY(0)';
-            }, index * 100);
-        }
-    });
-}, { threshold: 0.1 });
-
-document.querySelectorAll('.skill-tag, .tech-tag').forEach(tag => {
-    tag.style.opacity = '0';
-    tag.style.transform = 'translateY(20px)';
-    tag.style.transition = 'all 0.5s ease';
-    staggerObserver.observe(tag);
-});
-
-// ===== EASTER EGG: KONAMI CODE =====
-let konamiCode = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
-let konamiIndex = 0;
-
-document.addEventListener('keydown', (e) => {
-    if (e.key === konamiCode[konamiIndex]) {
-        konamiIndex++;
-        if (konamiIndex === konamiCode.length) {
-            activateEasterEgg();
-            konamiIndex = 0;
-        }
-    } else {
-        konamiIndex = 0;
-    }
-});
-
-function activateEasterEgg() {
-    // Fun animation when Konami code is entered
-    document.body.style.animation = 'rainbow 2s infinite';
-    setTimeout(() => {
-        document.body.style.animation = '';
-        alert('🎉 You found the secret! You are awesome! 🚀');
-    }, 2000);
-}
-
-// Add rainbow animation
-const style = document.createElement('style');
-style.textContent = `
-    @keyframes rainbow {
-        0% { filter: hue-rotate(0deg); }
-        100% { filter: hue-rotate(360deg); }
-    }
-    @keyframes shake {
-        0%, 100% { transform: translateX(0); }
-        25% { transform: translateX(-10px); }
-        75% { transform: translateX(10px); }
-    }
-`;
-document.head.appendChild(style);
-
-// ===== PERFORMANCE OPTIMIZATION =====
-// Debounce function for scroll events
-function debounce(func, wait) {
-    let timeout;
-    return function executedFunction(...args) {
-        const later = () => {
-            clearTimeout(timeout);
-            func(...args);
-        };
-        clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
+/* =========================================================
+   Bharath Parthipan portfolio
+   - Lenis smooth scroll + GSAP ScrollTrigger choreography
+   - Three.js particle scene: sphere > galaxy > wave > ring > sphere
+   - Pinned 3D horizontal project track (desktop)
+   ========================================================= */
+(() => {
+    'use strict';
+
+    // ---- Config -------------------------------------------------------
+    // Paste a Formspree (or similar) endpoint here to send the form in-page,
+    // e.g. 'https://formspree.io/f/abcdwxyz'. Left empty, the form opens the
+    // visitor's email app with the message filled in.
+    const FORM_ENDPOINT = '';
+    const EMAIL = 'bharath.parthiban.official@gmail.com';
+    const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+    const root = document.documentElement;
+    const reduceMotion = root.classList.contains('reduce-motion');
+    const hasGsap = typeof window.gsap !== 'undefined' && typeof window.ScrollTrigger !== 'undefined';
+
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+
+    // ---- Themes -------------------------------------------------------
+    // Each theme sets every colour token; particles use p0 (accent), p1, p2.
+    const THEMES = {
+        indigo: { name: 'Indigo', mode: 'dark', bg: '#17163F', surface: '#211F55', surface2: '#2E2B6E', text: '#EEE8DA', muted: '#A3A0C2', accent: '#E8AE3A', shadow: '#08071E', p1: '#EEE8DA', p2: '#8F8BD6' },
+        ocean: { name: 'Ocean', mode: 'dark', bg: '#08192C', surface: '#0F2540', surface2: '#173353', text: '#E6F1F8', muted: '#8FA9BF', accent: '#3FD0C9', shadow: '#020A14', p1: '#E6F1F8', p2: '#5B8DEF' },
+        ember: { name: 'Ember', mode: 'dark', bg: '#1C0E12', surface: '#2A151A', surface2: '#3A1D24', text: '#F6E9E4', muted: '#BC9C97', accent: '#FF7A45', shadow: '#0A0406', p1: '#F6E9E4', p2: '#E0446A' },
+        forest: { name: 'Forest', mode: 'dark', bg: '#0D1A15', surface: '#14261F', surface2: '#1C3329', text: '#E8F0EA', muted: '#95AE9F', accent: '#C8E46B', shadow: '#040A07', p1: '#E8F0EA', p2: '#4FB487' },
+        paper: { name: 'Paper', mode: 'light', bg: '#F3F4F9', surface: '#FFFFFF', surface2: '#E4E6F1', text: '#1B1A3A', muted: '#5D5B7A', accent: '#4B44D6', shadow: '#9A9CB8', p1: '#1B1A3A', p2: '#E8AE3A' },
     };
-}
+    const DEFAULT_THEME = 'indigo';
+    let themeState = { key: DEFAULT_THEME, accent: null };
+    try {
+        const stored = JSON.parse(localStorage.getItem('bp-theme') || 'null');
+        if (stored && THEMES[stored.key]) themeState = stored;
+    } catch (err) { /* storage blocked */ }
 
-// Apply debounce to scroll-heavy operations
-const debouncedScroll = debounce(() => {
-    // Heavy scroll operations here
-}, 10);
+    function onAccentFor(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+        return lum > 0.6 ? '#141322' : '#FFFFFF';
+    }
 
-window.addEventListener('scroll', debouncedScroll);
+    function themePalette() {
+        const t = THEMES[themeState.key];
+        const accent = themeState.accent || t.accent;
+        return { ...t, accent, onAccent: onAccentFor(accent) };
+    }
 
-console.log('🎨 All animations loaded!');
-console.log('💡 Try the Konami code: ↑↑↓↓←→←→BA');
-console.log('📱 Shake your device for a surprise!');
+    function applyTheme() {
+        const t = themePalette();
+        const vars = {
+            '--bg': t.bg, '--surface': t.surface, '--surface-2': t.surface2,
+            '--text': t.text, '--muted': t.muted, '--accent': t.accent,
+            '--on-accent': t.onAccent, '--shadow': t.shadow,
+        };
+        Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
+        root.style.colorScheme = t.mode;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', t.bg);
+        try {
+            localStorage.setItem('bp-theme', JSON.stringify(themeState));
+            localStorage.setItem('bp-theme-vars', JSON.stringify(vars));
+        } catch (err) { /* storage blocked */ }
+        window.dispatchEvent(new CustomEvent('bp:theme', { detail: t }));
+        syncThemeUI();
+    }
 
+    // Circular reveal from the point the visitor clicked
+    function changeTheme(update, x, y) {
+        const run = () => {
+            update();
+            applyTheme();
+        };
+        if (!document.startViewTransition || reduceMotion) {
+            run();
+            return;
+        }
+        const t = document.startViewTransition(run);
+        t.ready.then(() => {
+            const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+            root.animate(
+                { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+                { duration: 900, easing: 'cubic-bezier(0.7, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' },
+            );
+        }).catch(() => {});
+    }
+
+    const themeDock = document.getElementById('themeDock');
+    const themeToggle = document.getElementById('themeToggle');
+    const themePanel = document.getElementById('themePanel');
+    const swatchWrap = document.getElementById('themeSwatches');
+    const accentPicker = document.getElementById('accentPicker');
+    const swatchName = document.createElement('span');
+    swatchName.className = 'theme-swatch-name';
+
+    Object.entries(THEMES).forEach(([key, t]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'theme-swatch';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-label', `${t.name} theme`);
+        b.dataset.theme = key;
+        b.style.setProperty('--sw-accent', t.accent);
+        b.style.setProperty('--sw-bg', t.bg);
+        b.style.setProperty('--sw-text', t.text);
+        b.addEventListener('click', (e) => {
+            const r = b.getBoundingClientRect();
+            changeTheme(() => { themeState = { key, accent: null }; }, e.clientX || r.left + r.width / 2, e.clientY || r.top + r.height / 2);
+        });
+        b.addEventListener('pointerenter', () => { swatchName.textContent = t.name; });
+        b.addEventListener('pointerleave', () => { swatchName.textContent = THEMES[themeState.key].name; });
+        swatchWrap.appendChild(b);
+    });
+    swatchWrap.after(swatchName);
+
+    function syncThemeUI() {
+        swatchWrap.querySelectorAll('.theme-swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === themeState.key)));
+        swatchName.textContent = THEMES[themeState.key].name;
+        accentPicker.value = themePalette().accent;
+    }
+
+    let accentFrame = 0;
+    accentPicker.addEventListener('input', () => {
+        cancelAnimationFrame(accentFrame);
+        accentFrame = requestAnimationFrame(() => {
+            themeState = { key: themeState.key, accent: accentPicker.value.toUpperCase() };
+            applyTheme();
+        });
+    });
+    document.getElementById('themeReset').addEventListener('click', (e) => {
+        changeTheme(() => { themeState = { key: DEFAULT_THEME, accent: null }; }, e.clientX, e.clientY);
+    });
+
+    function setThemePanel(open) {
+        themeToggle.setAttribute('aria-expanded', String(open));
+        if (open) {
+            themePanel.hidden = false;
+            if (window.gsap && !reduceMotion) {
+                gsap.fromTo(themePanel, { opacity: 0, scale: 0.85, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: 0.45, ease: 'back.out(1.6)' });
+                gsap.fromTo(swatchWrap.children, { scale: 0, rotate: -90 }, { scale: 1, rotate: 0, duration: 0.5, stagger: 0.05, delay: 0.1, ease: 'back.out(2)' });
+            }
+        } else {
+            themePanel.hidden = true;
+        }
+    }
+    themeToggle.addEventListener('click', () => setThemePanel(themePanel.hidden));
+    document.addEventListener('pointerdown', (e) => {
+        if (!themePanel.hidden && !e.target.closest('#themeDock')) setThemePanel(false);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !themePanel.hidden) {
+            setThemePanel(false);
+            themeToggle.focus();
+        }
+    });
+
+    applyTheme();
+
+    if (!hasGsap) root.classList.remove('js');
+    else gsap.registerPlugin(ScrollTrigger);
+
+    // Shared state read by the 3D scene every frame.
+    // stage: 0 sphere, 1 galaxy, 2 wave field, 3 ring, 4 sphere again
+    const scene3d = {
+        intro: reduceMotion || !hasGsap ? 0 : 1,
+        stage: 0,
+        x: 2.4,
+        y: 0,
+        rotX: 0,
+        scale: 1,
+        camZ: 9,
+        velocity: 0,
+    };
+
+    // ---- Smooth scroll ------------------------------------------------
+    let lenis = null;
+    if (hasGsap && !reduceMotion && typeof window.Lenis !== 'undefined') {
+        lenis = new Lenis({
+            duration: 1.15,
+            easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+            smoothWheel: true,
+        });
+        lenis.on('scroll', (e) => {
+            ScrollTrigger.update();
+            scene3d.velocity = e.velocity;
+        });
+        gsap.ticker.add((time) => lenis.raf(time * 1000));
+        gsap.ticker.lagSmoothing(0);
+    }
+
+    function scrollToTarget(target) {
+        if (lenis) {
+            lenis.scrollTo(target, { offset: 0, duration: 1.4 });
+        } else {
+            const top = target === 0 ? 0 : target.getBoundingClientRect().top + window.scrollY;
+            window.scrollTo({ top, behavior: reduceMotion ? 'auto' : 'smooth' });
+        }
+    }
+
+    // ---- Navigation ---------------------------------------------------
+    const nav = document.getElementById('nav');
+    const indicator = document.getElementById('navIndicator');
+    const navLinks = [...document.querySelectorAll('.nav-link')];
+    const menuToggle = document.getElementById('menuToggle');
+    const mobileMenu = document.getElementById('mobileMenu');
+    const progressBar = document.getElementById('scrollProgress');
+    let menuOpen = false;
+    let lastY = window.scrollY;
+
+    function setMenu(open) {
+        menuOpen = open;
+        menuToggle.setAttribute('aria-expanded', String(open));
+        menuToggle.textContent = open ? 'Close' : 'Menu';
+        nav.classList.remove('is-hidden');
+        if (open) {
+            mobileMenu.hidden = false;
+            if (lenis) lenis.stop();
+            document.body.style.overflow = 'hidden';
+            if (hasGsap && !reduceMotion) {
+                gsap.fromTo(mobileMenu, { clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)', duration: 0.6, ease: 'power3.inOut' });
+                gsap.fromTo('.mobile-menu-links li a', { yPercent: 100, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.7, stagger: 0.05, delay: 0.2, ease: 'power3.out' });
+                gsap.fromTo('.mobile-menu-status, .mobile-menu-foot', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, stagger: 0.12, delay: 0.35, ease: 'power3.out' });
+                gsap.fromTo('.mobile-menu-links li', { borderBottomColor: 'transparent' }, { borderBottomColor: '', duration: 0.8, stagger: 0.05, delay: 0.3, clearProps: 'borderBottomColor' });
+            }
+            mobileMenu.querySelector('a').focus({ preventScroll: true });
+        } else {
+            mobileMenu.hidden = true;
+            if (lenis) lenis.start();
+            document.body.style.overflow = '';
+        }
+    }
+
+    menuToggle.addEventListener('click', () => setMenu(!menuOpen));
+
+    // Short tap feedback on touch screens that support it
+    if (window.matchMedia('(pointer: coarse)').matches && 'vibrate' in navigator) {
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('a, button, .theme-swatch, input[type="color"], select')) {
+                try { navigator.vibrate(8); } catch (_) { /* blocked until user gesture */ }
+            }
+        });
+    }
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && menuOpen) {
+            setMenu(false);
+            menuToggle.focus();
+        }
+    });
+
+    document.querySelectorAll('a[href^="#"]').forEach((link) => {
+        link.addEventListener('click', (e) => {
+            const id = link.getAttribute('href');
+            if (id.length < 2) return;
+            const target = document.querySelector(id);
+            if (!target) return;
+            e.preventDefault();
+            if (menuOpen) setMenu(false);
+            scrollToTarget(id === '#home' ? 0 : target);
+            history.replaceState(null, '', id);
+            if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+            target.focus({ preventScroll: true });
+        });
+    });
+
+    function onScroll() {
+        const y = window.scrollY;
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        progressBar.style.transform = `scaleX(${max > 0 ? y / max : 0})`;
+        nav.classList.toggle('is-scrolled', y > 40);
+        if (!menuOpen) {
+            const goingDown = y > lastY && y > 320;
+            nav.classList.toggle('is-hidden', goingDown);
+            if (themeDock && themePanel.hidden) themeDock.classList.toggle('is-hidden', goingDown);
+            const chatDockEl = document.getElementById('chatDock');
+            if (chatDockEl && !chatDockEl.classList.contains('is-open')) chatDockEl.classList.toggle('is-hidden', goingDown);
+        }
+        lastY = y;
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    function moveIndicator(link) {
+        if (!link) {
+            indicator.style.opacity = '0';
+            return;
+        }
+        indicator.style.opacity = '1';
+        indicator.style.width = `${link.offsetWidth}px`;
+        indicator.style.transform = `translateX(${link.offsetLeft}px)`;
+    }
+
+    // Sections without their own nav link light up the closest one
+    const navFor = { home: null, about: 'about', services: 'services', experience: 'experience', skills: 'experience', projects: 'projects', process: 'projects', contact: 'contact' };
+    let activeId;
+    const menuLinks = [...document.querySelectorAll('.mobile-menu-links a')];
+    let activeSection;
+    function setMenuCurrent(section) {
+        if (section === activeSection) return;
+        activeSection = section;
+        menuLinks.forEach((link) => {
+            const on = link.dataset.nav === (section === 'process' ? 'projects' : section);
+            link.classList.toggle('is-current', on);
+            if (on) link.setAttribute('aria-current', 'true');
+            else link.removeAttribute('aria-current');
+        });
+    }
+    function setActive(id) {
+        if (id === activeId) return;
+        activeId = id;
+        let activeLink = null;
+        navLinks.forEach((link) => {
+            const on = link.getAttribute('href') === `#${id}`;
+            link.classList.toggle('is-active', on);
+            if (on) {
+                link.setAttribute('aria-current', 'true');
+                activeLink = link;
+            } else {
+                link.removeAttribute('aria-current');
+            }
+        });
+        moveIndicator(activeLink);
+    }
+
+    const sectionObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            setActive(navFor[entry.target.id] ?? null);
+            setMenuCurrent(entry.target.id);
+        });
+    }, { rootMargin: '-50% 0px -50% 0px' });
+    document.querySelectorAll('[data-section]').forEach((s) => sectionObserver.observe(s));
+
+    const activeLink = () => navLinks.find((l) => l.classList.contains('is-active'));
+    window.addEventListener('resize', () => moveIndicator(activeLink()));
+    if (document.fonts) document.fonts.ready.then(() => moveIndicator(activeLink()));
+
+    // ---- Contact form -------------------------------------------------
+    const form = document.getElementById('contactForm');
+    const status = document.getElementById('formStatus');
+
+    function showStatus(text, kind) {
+        status.textContent = text;
+        status.className = `form-status${kind ? ` is-${kind}` : ''}`;
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fields = { name: form.elements.name, email: form.elements.email, message: form.elements.message };
+        let firstBad = null;
+        Object.values(fields).forEach((field) => {
+            const value = field.value.trim();
+            const bad = !value || (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
+            field.setAttribute('aria-invalid', String(bad));
+            if (bad && !firstBad) firstBad = field;
+        });
+        if (firstBad) {
+            showStatus(firstBad === fields.email ? 'Enter a valid email address so I can reply.' : 'Fill in your name, email and message.', 'error');
+            firstBad.focus();
+            return;
+        }
+
+        const name = fields.name.value.trim();
+        const email = fields.email.value.trim();
+        const type = form.elements.type.value;
+        const message = fields.message.value.trim();
+
+        if (!FORM_ENDPOINT) {
+            const subject = encodeURIComponent(`${type} enquiry from ${name}`);
+            const body = encodeURIComponent(`${message}\n\n${name}\n${email}`);
+            window.location.href = `mailto:${EMAIL}?subject=${subject}&body=${body}`;
+            showStatus('Your email app has opened with the message filled in. Press send there.', 'ok');
+            return;
+        }
+
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.textContent = 'Sending…';
+        try {
+            const res = await fetch(FORM_ENDPOINT, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
+            if (!res.ok) throw new Error(String(res.status));
+            form.reset();
+            showStatus(`Message sent. I'll reply to ${email} soon.`, 'ok');
+        } catch (err) {
+            showStatus(`The message didn't send. Email me directly at ${EMAIL}.`, 'error');
+        } finally {
+            button.disabled = false;
+            button.textContent = 'Send message';
+        }
+    });
+
+    // ---- Marquee (always moving, speeds up and reverses with scroll) ----
+    function initMarquee() {
+        const track = document.getElementById('marqueeTrack');
+        track.innerHTML += track.innerHTML; // duplicate for a seamless loop
+        if (reduceMotion || !hasGsap) return;
+        let pos = 0;
+        let dir = -1;
+        gsap.ticker.add((time, delta) => {
+            const v = scene3d.velocity;
+            if (Math.abs(v) > 0.5) dir = v > 0 ? -1 : 1;
+            const speed = 0.04 + Math.min(Math.abs(v) * 0.02, 0.6);
+            pos += dir * speed * delta;
+            const half = track.scrollWidth / 2;
+            if (pos <= -half) pos += half;
+            if (pos > 0) pos -= half;
+            track.style.transform = `translate3d(${pos}px, 0, 0)`;
+        });
+    }
+
+    // ---- GSAP choreography -------------------------------------------
+    function splitWords(el) {
+        el.innerHTML = el.textContent.trim().split(/\s+/).map((w) => `<span class="word">${w}</span>`).join(' ');
+        return el.querySelectorAll('.word');
+    }
+
+    function splitChars(el) {
+        el.setAttribute('aria-label', el.textContent.trim());
+        el.innerHTML = el.textContent.trim().split(' ').map((word) =>
+            `<span class="word" aria-hidden="true" style="display:inline-block;white-space:nowrap">${[...word].map((c) => `<span class="char">${c}</span>`).join('')}</span>`
+        ).join(' ');
+        return el.querySelectorAll('.char');
+    }
+
+    // Letters cycle through random glyphs, then settle left to right
+    function scramble(el) {
+        const final = el.dataset.text || el.textContent;
+        el.dataset.text = final;
+        el.setAttribute('aria-label', final);
+        const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#%&*+/<>';
+        const duration = 900;
+        const start = performance.now();
+        const step = (now) => {
+            const p = Math.min(1, (now - start) / duration);
+            const settled = Math.floor(p * final.length);
+            let out = '';
+            for (let i = 0; i < final.length; i++) {
+                out += i < settled || final[i] === ' ' ? final[i] : glyphs[Math.floor(Math.random() * glyphs.length)];
+            }
+            el.textContent = out;
+            if (p < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }
+
+    function initMotion() {
+        // Timeline progress line exists in every mode
+        const timeline = document.getElementById('timeline');
+        const progress = document.createElement('li');
+        progress.className = 'timeline-progress';
+        progress.setAttribute('aria-hidden', 'true');
+        timeline.prepend(progress);
+
+        if (!hasGsap || reduceMotion) return;
+
+        // 1. Loader counts up, splits open, then the hero builds
+        const heroLines = gsap.utils.toArray('.hero-line');
+        heroLines.forEach((line) => {
+            line.setAttribute('aria-hidden', 'true');
+            line.innerHTML = [...line.textContent].map((c) => `<span class="char">${c}</span>`).join('');
+        });
+        document.querySelector('.hero-title').setAttribute('aria-label', 'Bharath Parthipan');
+        const heroChars = gsap.utils.toArray('.hero-line .char');
+
+        gsap.set('.hero-line', { y: 0, yPercent: 105 });
+        const intro = gsap.timeline({ paused: true, defaults: { ease: 'power4.out' } })
+            .to(scene3d, { intro: 0, duration: 2.6, ease: 'power3.inOut' }, 0)
+            .fromTo(scene3d, { camZ: 16 }, { camZ: 9, duration: 2.6, ease: 'power3.out' }, 0)
+            .to('.hero-line', { yPercent: 0, duration: 1.3, stagger: 0.12 }, 0.2)
+            .fromTo(heroChars, { rotationX: -90, transformPerspective: 600, transformOrigin: '50% 100%' }, { rotationX: 0, duration: 1.3, stagger: 0.035 }, 0.2)
+            .fromTo('.hero-status', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 1 }, 0.7)
+            .fromTo('.hero-foot', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 1.1 }, 0.9)
+            .fromTo('.hero-facts > div', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.9, stagger: 0.08 }, 1.1)
+            .set('.hero-facts', { opacity: 1 }, 1.1)
+            .set('.mask', { overflow: 'visible' });
+
+        const loader = document.getElementById('loader');
+        const countEl = document.getElementById('loaderCount');
+        const barEl = document.getElementById('loaderBar');
+        let seen = false;
+        try {
+            seen = sessionStorage.getItem('bp-seen') === '1';
+            sessionStorage.setItem('bp-seen', '1');
+        } catch (err) { /* storage blocked: play the full loader */ }
+        const count = { v: 0 };
+        if (lenis) lenis.stop();
+        gsap.timeline()
+            .to(count, {
+                v: 100, duration: seen ? 0.6 : 1.6, ease: 'power2.inOut',
+                onUpdate: () => {
+                    countEl.textContent = Math.round(count.v);
+                    barEl.style.transform = `scaleX(${count.v / 100})`;
+                },
+            })
+            .to('.loader-inner, .loader-bar', { opacity: 0, y: -30, duration: 0.45, ease: 'power2.in' })
+            .addLabel('split')
+            .to('.loader-panel-top', { yPercent: -100, duration: 1.1, ease: 'expo.inOut' }, 'split')
+            .to('.loader-panel-bottom', { yPercent: 100, duration: 1.1, ease: 'expo.inOut' }, 'split')
+            .add(() => {
+                intro.play();
+                if (lenis) lenis.start();
+            }, 'split+=0.2')
+            .set(loader, { display: 'none' });
+
+        // 2. Leaving the hero: the name breaks apart into 3D letters
+        gsap.timeline({ scrollTrigger: { trigger: '#home', start: 'top top', end: 'bottom top', scrub: 1 } })
+            .fromTo(heroChars, { x: 0, y: 0, z: 0, rotationY: 0, rotationZ: 0, opacity: 1 }, {
+                x: () => gsap.utils.random(-320, 320),
+                y: () => gsap.utils.random(-260, 120),
+                z: () => gsap.utils.random(-300, 500),
+                rotationY: () => gsap.utils.random(-140, 140),
+                rotationZ: () => gsap.utils.random(-50, 50),
+                opacity: 0,
+                transformPerspective: 600,
+                ease: 'power1.in',
+                stagger: { each: 0.015, from: 'center' },
+                immediateRender: false,
+            }, 0)
+            .fromTo('.hero-status, .hero-foot, .hero-facts', { y: 0, opacity: 1 }, { y: -90, opacity: 0, ease: 'none', immediateRender: false }, 0);
+
+        // 3. Section heads slide in
+        gsap.utils.toArray('.section-head').forEach((head) => {
+            gsap.fromTo(head.children, { x: -40, opacity: 0 }, {
+                x: 0, opacity: 1, duration: 1, stagger: 0.1, ease: 'power3.out',
+                scrollTrigger: { trigger: head, start: 'top 85%', once: true },
+            });
+        });
+
+        // 3b. Every section title decodes when it scrolls in
+        gsap.utils.toArray('.section-title').forEach((title) => {
+            ScrollTrigger.create({ trigger: title, start: 'top 88%', once: true, onEnter: () => scramble(title) });
+        });
+
+        // 4. Scene: sphere -> galaxy as About arrives
+        gsap.fromTo(scene3d, { stage: 0, x: 2.4, rotX: 0, camZ: 9 }, {
+            stage: 1, x: 0, rotX: 1.05, camZ: 7, ease: 'none', immediateRender: false,
+            scrollTrigger: { trigger: '#about', start: 'top bottom', end: 'top top', scrub: 1.2 },
+        });
+
+        // 5. About statement lights up word by word
+        gsap.fromTo(splitWords(document.getElementById('aboutStatement')), { opacity: 0.14 }, {
+            opacity: 1, stagger: 0.05, ease: 'none',
+            scrollTrigger: { trigger: '#aboutStatement', start: 'top 80%', end: 'bottom 45%', scrub: true },
+        });
+
+        // 6. Cards tip up out of the page (scrubbed)
+        ['.about-cards'].forEach((sel) => {
+            const group = document.querySelector(sel);
+            gsap.fromTo(group.children, { y: 90, rotateX: -32, opacity: 0, transformPerspective: 1000, transformOrigin: '50% 100%' }, {
+                y: 0, rotateX: 0, opacity: 1, stagger: 0.15, ease: 'power2.out',
+                scrollTrigger: { trigger: group, start: 'top 92%', end: 'top 50%', scrub: 1 },
+            });
+        });
+
+        // 6b. Interlude: pinned words fly at the camera while it dives into the galaxy
+        const words = gsap.utils.toArray('.interlude-word');
+        const kinetic = gsap.timeline({
+            scrollTrigger: { trigger: '#interlude', start: 'top top', end: '+=280%', pin: true, scrub: 1 },
+        });
+        words.forEach((word, i) => {
+            kinetic
+                .fromTo(word, { scale: 0.25, opacity: 0, rotationX: i % 2 ? -35 : 35, transformPerspective: 900 },
+                    { scale: 1, opacity: 1, rotationX: 0, duration: 1, ease: 'power3.out' })
+                .to(word, { scale: 5, opacity: 0, duration: 1, ease: 'power2.in' }, '+=0.35');
+        });
+        kinetic
+            .fromTo('.interlude-caption', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.8 }, 0.3)
+            .to('.interlude-caption', { opacity: 0, y: -30, duration: 0.6 }, '-=0.8')
+            .fromTo(scene3d, { camZ: 7 }, { camZ: 4, duration: kinetic.duration(), ease: 'none', immediateRender: false }, 0);
+
+        // 6c. Services: cards slide up and stack, older ones sink back
+        const services = gsap.utils.toArray('.service');
+        services.forEach((card, i) => {
+            card.style.setProperty('--i', i);
+            gsap.fromTo(card, { y: 140, rotationX: -22, opacity: 0, transformPerspective: 1100 }, {
+                y: 0, rotationX: 0, opacity: 1, ease: 'power2.out',
+                scrollTrigger: { trigger: card, start: 'top bottom', end: 'top 60%', scrub: 1 },
+            });
+            const next = services[i + 1];
+            if (next) {
+                gsap.fromTo(card, { scale: 1, opacity: 1 }, {
+                    scale: 0.9, opacity: 0.35, ease: 'none', immediateRender: false,
+                    scrollTrigger: { trigger: next, start: 'top 85%', end: 'top 25%', scrub: true },
+                });
+            }
+        });
+
+        // 7. Scene: galaxy -> wave field for Experience and Skills
+        gsap.fromTo(scene3d, { stage: 1, y: 0, rotX: 1.05, camZ: 4 }, {
+            stage: 2, y: -2.1, rotX: 0.3, camZ: 8, ease: 'none', immediateRender: false,
+            scrollTrigger: { trigger: '#experience', start: 'top bottom', end: 'top 25%', scrub: 1.2 },
+        });
+
+        // 8. Timeline line draws and each dot lights as it's reached
+        gsap.fromTo(progress, { scaleY: 0 }, {
+            scaleY: 1, ease: 'none',
+            scrollTrigger: { trigger: timeline, start: 'top 65%', end: 'bottom 60%', scrub: true },
+        });
+        gsap.utils.toArray('.timeline-item').forEach((item) => {
+            ScrollTrigger.create({ trigger: item, start: 'top 62%', toggleClass: 'is-lit' });
+            gsap.fromTo(item.querySelector('.timeline-card'), { x: 60, opacity: 0 }, {
+                x: 0, opacity: 1, ease: 'power2.out',
+                scrollTrigger: { trigger: item, start: 'top 90%', end: 'top 60%', scrub: 1 },
+            });
+        });
+
+        // 9. Skills drop in column by column
+        gsap.utils.toArray('.skill-col').forEach((col, i) => {
+            gsap.fromTo(col.querySelectorAll('li'), { yPercent: 80, opacity: 0 }, {
+                yPercent: 0, opacity: 1, stagger: 0.06, duration: 0.9, delay: i * 0.08, ease: 'power3.out',
+                scrollTrigger: { trigger: col, start: 'top 85%', once: true },
+            });
+        });
+
+        // 10. Scene: wave -> ring as Projects arrive
+        gsap.fromTo(scene3d, { stage: 2, y: -2.1, rotX: 0.3, camZ: 8 }, {
+            stage: 3, y: 0, rotX: 0, camZ: 10, ease: 'none', immediateRender: false,
+            scrollTrigger: { trigger: '#projects', start: 'top bottom', end: 'top top', scrub: 1.2 },
+        });
+
+        // 11. Projects: pinned horizontal track, 3D card turns, image parallax (all screen sizes)
+        {
+            const track = document.getElementById('projectsTrack');
+            const counter = document.getElementById('projectIndex');
+            const items = gsap.utils.toArray('.project');
+            const distance = () => Math.max(0, track.scrollWidth - window.innerWidth);
+
+            const slide = gsap.to(track, {
+                x: () => -distance(),
+                ease: 'none',
+                scrollTrigger: {
+                    trigger: '#projects',
+                    start: 'top top',
+                    end: () => `+=${distance()}`,
+                    pin: true,
+                    scrub: 1,
+                    invalidateOnRefresh: true,
+                    onUpdate: (self) => {
+                        const n = Math.min(items.length, Math.round(self.progress * (items.length - 1)) + 1);
+                        counter.textContent = String(n).padStart(2, '0');
+                    },
+                },
+            });
+
+            items.forEach((item, i) => {
+                const card = item.querySelector('.project-card');
+                if (i > 0) {
+                    gsap.fromTo(card, { rotateY: -38, z: -280, opacity: 0.3 }, {
+                        rotateY: 0, z: 0, opacity: 1, ease: 'none',
+                        scrollTrigger: { trigger: item, containerAnimation: slide, start: 'left right', end: 'left 45%', scrub: true },
+                    });
+                }
+                gsap.fromTo(card, { rotateY: 0, z: 0, opacity: 1 }, {
+                    rotateY: 28, z: -220, opacity: 0.3, ease: 'none', immediateRender: false,
+                    scrollTrigger: { trigger: item, containerAnimation: slide, start: 'right 50%', end: 'right left', scrub: true },
+                });
+                const media = item.querySelector('.project-media');
+                if (media && i > 0) {
+                    gsap.fromTo(media, { clipPath: 'inset(0% 100% 0% 0%)' }, {
+                        clipPath: 'inset(0% 0% 0% 0%)', ease: 'none',
+                        scrollTrigger: { trigger: item, containerAnimation: slide, start: 'left 95%', end: 'left 40%', scrub: true },
+                    });
+                }
+                const img = item.querySelector('.project-media img');
+                if (img) {
+                    gsap.fromTo(img, { xPercent: 6 }, {
+                        xPercent: -6, ease: 'none',
+                        scrollTrigger: { trigger: item, containerAnimation: slide, start: 'left right', end: 'right left', scrub: true },
+                    });
+                }
+            });
+        }
+
+        // 12. Process steps fill one after another
+        const steps = gsap.utils.toArray('.step');
+        ScrollTrigger.create({
+            trigger: '#steps', start: 'top 75%', end: 'bottom 45%', scrub: true,
+            onUpdate: (self) => {
+                steps.forEach((step, i) => {
+                    step.style.setProperty('--fill', Math.min(1, Math.max(0, self.progress * steps.length - i)).toFixed(3));
+                });
+            },
+        });
+        gsap.fromTo(steps, { y: 60, opacity: 0 }, {
+            y: 0, opacity: 1, stagger: 0.12, duration: 0.9, ease: 'power3.out',
+            scrollTrigger: { trigger: '#steps', start: 'top 85%', once: true },
+        });
+
+        // 13. Scene: ring -> sphere beside the contact form
+        gsap.fromTo(scene3d, { stage: 3, x: 0, scale: 1, camZ: 10 }, {
+            stage: 4, x: 2.6, scale: 0.7, camZ: 9, ease: 'none', immediateRender: false,
+            scrollTrigger: { trigger: '#contact', start: 'top 85%', end: 'top 20%', scrub: 1.2 },
+        });
+
+        // 14. Contact headline letters rise
+        gsap.fromTo(splitChars(document.getElementById('contactTitle')), { yPercent: 110, opacity: 0, rotate: 8 }, {
+            yPercent: 0, opacity: 1, rotate: 0, stagger: 0.025, ease: 'power2.out',
+            scrollTrigger: { trigger: '#contact', start: 'top 80%', end: 'top 35%', scrub: 1 },
+        });
+        gsap.fromTo('.contact-form', { y: 80, opacity: 0 }, {
+            y: 0, opacity: 1, ease: 'power2.out',
+            scrollTrigger: { trigger: '#contact', start: 'top 80%', end: 'top 40%', scrub: 1 },
+        });
+
+        // 15. Footer name rises letter by letter
+        gsap.fromTo(splitChars(document.getElementById('footerName')), { yPercent: 120, rotate: 14, opacity: 0 }, {
+            yPercent: 0, rotate: 0, opacity: 1, stagger: 0.03, ease: 'power3.out',
+            scrollTrigger: { trigger: '.footer', start: 'top bottom', end: 'bottom bottom', scrub: 1 },
+        });
+
+        // 16. Scroll speed bends moving content
+        const skewTargets = gsap.utils.toArray('.project, .marquee, .skill-list');
+        const setSkew = gsap.quickSetter(skewTargets, 'skewY', 'deg');
+        const skew = { v: 0 };
+        const clampSkew = gsap.utils.clamp(-7, 7);
+        ScrollTrigger.create({
+            onUpdate: (self) => {
+                const v = clampSkew(self.getVelocity() / -400);
+                if (Math.abs(v) > Math.abs(skew.v)) {
+                    skew.v = v;
+                    gsap.to(skew, { v: 0, duration: 0.8, ease: 'power3', overwrite: true, onUpdate: () => setSkew(skew.v) });
+                }
+            },
+        });
+
+        if (document.fonts) document.fonts.ready.then(() => ScrollTrigger.refresh());
+    }
+
+    // ---- Cursor ring + magnetic buttons ------------------------------
+    function initCursor() {
+        if (reduceMotion || !hasGsap || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+        const cursor = document.getElementById('cursor');
+        const xTo = gsap.quickTo(cursor, 'x', { duration: 0.35, ease: 'power3' });
+        const yTo = gsap.quickTo(cursor, 'y', { duration: 0.35, ease: 'power3' });
+        window.addEventListener('pointermove', (e) => {
+            xTo(e.clientX);
+            yTo(e.clientY);
+            cursor.classList.add('is-visible');
+        }, { passive: true });
+        document.documentElement.addEventListener('pointerleave', () => cursor.classList.remove('is-visible'));
+
+        document.querySelectorAll('a, button, input, textarea, select, label').forEach((el) => {
+            el.addEventListener('pointerenter', () => cursor.classList.add('is-link'));
+            el.addEventListener('pointerleave', () => cursor.classList.remove('is-link'));
+        });
+
+        // Project cards tilt toward the cursor
+        gsap.utils.toArray('.project').forEach((item) => {
+            gsap.set(item, { transformPerspective: 1100 });
+            const rx = gsap.quickTo(item, 'rotationX', { duration: 0.6, ease: 'power3' });
+            const ry = gsap.quickTo(item, 'rotationY', { duration: 0.6, ease: 'power3' });
+            item.addEventListener('pointermove', (e) => {
+                const r = item.getBoundingClientRect();
+                ry(((e.clientX - r.left) / r.width - 0.5) * 10);
+                rx(-((e.clientY - r.top) / r.height - 0.5) * 8);
+            });
+            item.addEventListener('pointerleave', () => {
+                rx(0);
+                ry(0);
+            });
+        });
+
+        document.querySelectorAll('.btn, .nav-cta, .nav-logo, .menu-toggle, .theme-toggle').forEach((el) => {
+            const mx = gsap.quickTo(el, 'x', { duration: 0.6, ease: 'elastic.out(1, 0.4)' });
+            const my = gsap.quickTo(el, 'y', { duration: 0.6, ease: 'elastic.out(1, 0.4)' });
+            el.addEventListener('pointermove', (e) => {
+                const r = el.getBoundingClientRect();
+                mx((e.clientX - (r.left + r.width / 2)) * 0.35);
+                my((e.clientY - (r.top + r.height / 2)) * 0.35);
+            });
+            el.addEventListener('pointerleave', () => {
+                mx(0);
+                my(0);
+            });
+        });
+    }
+
+    // ---- Three.js particle scene -------------------------------------
+    async function initScene() {
+        const canvas = document.getElementById('scene-canvas');
+        let THREE;
+        try {
+            THREE = await import(THREE_URL);
+        } catch (err) {
+            canvas.remove();
+            return;
+        }
+
+        let renderer;
+        try {
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
+        } catch (err) {
+            canvas.remove();
+            return;
+        }
+
+        const small = window.innerWidth < 768;
+        const dpr = Math.min(window.devicePixelRatio, small ? 1.5 : 2);
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.z = 9;
+
+        const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+        const COUNT = small ? (lowEnd ? 3500 : 5000) : (lowEnd ? 7000 : 11000);
+        const sphere = new Float32Array(COUNT * 3);
+        const galaxy = new Float32Array(COUNT * 3);
+        const wave = new Float32Array(COUNT * 3);
+        const ring = new Float32Array(COUNT * 3);
+        const scatter = new Float32Array(COUNT * 3);
+        const rand = new Float32Array(COUNT);
+        const tones = new Float32Array(COUNT);
+
+        const golden = Math.PI * (3 - Math.sqrt(5));
+        const gridSide = Math.ceil(Math.sqrt(COUNT));
+
+        for (let i = 0; i < COUNT; i++) {
+            const i3 = i * 3;
+
+            // Sphere: Fibonacci shell with a little thickness
+            const y = 1 - (i / (COUNT - 1)) * 2;
+            const rad = Math.sqrt(1 - y * y);
+            const th = golden * i;
+            const shell = 2.2 + (Math.random() - 0.5) * 0.12;
+            sphere[i3] = Math.cos(th) * rad * shell;
+            sphere[i3 + 1] = y * shell;
+            sphere[i3 + 2] = Math.sin(th) * rad * shell;
+
+            // Galaxy: three spiral arms in the XZ plane
+            const arm = i % 3;
+            const r = Math.pow(Math.random(), 0.65) * 5.2;
+            const spin = r * 1.05;
+            const branch = (arm / 3) * Math.PI * 2;
+            const spread = Math.pow(Math.random(), 3) * (Math.random() < 0.5 ? 1 : -1) * 0.6 * (1 + r * 0.15);
+            galaxy[i3] = Math.cos(branch + spin) * r + spread;
+            galaxy[i3 + 1] = (Math.random() - 0.5) * 0.35 * (1.2 - r / 5.2);
+            galaxy[i3 + 2] = Math.sin(branch + spin) * r + spread;
+
+            // Wave field: flat grid, height comes from the shader
+            const gx = i % gridSide;
+            const gz = Math.floor(i / gridSide);
+            wave[i3] = (gx / (gridSide - 1) - 0.5) * 18;
+            wave[i3 + 1] = 0;
+            wave[i3 + 2] = (gz / (gridSide - 1) - 0.5) * 10;
+
+            // Ring: torus facing the camera
+            const a = Math.random() * Math.PI * 2;
+            const b = Math.random() * Math.PI * 2;
+            const tube = 0.18 + Math.random() * 0.32;
+            const R = 3.1;
+            ring[i3] = (R + tube * Math.cos(b)) * Math.cos(a);
+            ring[i3 + 1] = (R + tube * Math.cos(b)) * Math.sin(a);
+            ring[i3 + 2] = tube * Math.sin(b);
+
+            // Intro scatter
+            scatter[i3] = (Math.random() - 0.5) * 26;
+            scatter[i3 + 1] = (Math.random() - 0.5) * 16;
+            scatter[i3 + 2] = (Math.random() - 0.5) * 14;
+
+            rand[i] = Math.random();
+            const p = Math.random();
+            tones[i] = p < 0.22 ? 0 : p < 0.8 ? 1 : 2;
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(sphere, 3));
+        geometry.setAttribute('aGalaxy', new THREE.BufferAttribute(galaxy, 3));
+        geometry.setAttribute('aWave', new THREE.BufferAttribute(wave, 3));
+        geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 3));
+        geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
+        geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
+        geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
+
+        const uniforms = {
+            uTime: { value: 0 },
+            uStage: { value: 0 },
+            uIntro: { value: 1 },
+            uTwist: { value: 0 },
+            uSpin: { value: 0 },
+            uOpacity: { value: 1 },
+            uSize: { value: (small ? 3.4 : 3.0) * dpr },
+            uC0: { value: new THREE.Color() },
+            uC1: { value: new THREE.Color() },
+            uC2: { value: new THREE.Color() },
+            uMouse: { value: new THREE.Vector3(99, 99, 0) },
+            uPush: { value: 0 },
+        };
+
+        const material = new THREE.ShaderMaterial({
+            uniforms,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            vertexShader: /* glsl */`
+                attribute vec3 aGalaxy;
+                attribute vec3 aWave;
+                attribute vec3 aRing;
+                attribute vec3 aScatter;
+                attribute float aRand;
+                attribute float aTone;
+                uniform vec3 uC0;
+                uniform vec3 uC1;
+                uniform vec3 uC2;
+                uniform vec3 uMouse;
+                uniform float uPush;
+                uniform float uTime;
+                uniform float uStage;
+                uniform float uIntro;
+                uniform float uTwist;
+                uniform float uSpin;
+                uniform float uSize;
+                varying vec3 vColor;
+                varying float vAlpha;
+
+                vec2 rot(vec2 v, float a) {
+                    float c = cos(a);
+                    float s = sin(a);
+                    return mat2(c, -s, s, c) * v;
+                }
+
+                // Per-particle eased weight for the step from stage k to k+1
+                float stepW(float k) {
+                    return smoothstep(0.0, 1.0, clamp((uStage - k) * 1.35 - aRand * 0.35, 0.0, 1.0));
+                }
+
+                void main() {
+                    // Sphere breathes
+                    vec3 sp = position * (1.0 + 0.05 * sin(uTime * 1.3 + aRand * 25.0));
+                    sp.xz = rot(sp.xz, uSpin);
+
+                    // Galaxy swirls, inner stars faster
+                    vec3 gp = aGalaxy;
+                    gp.xz = rot(gp.xz, uTime * 0.12 / (0.4 + length(aGalaxy.xz) * 0.25));
+
+                    // Wave field rolls
+                    vec3 wp = aWave;
+                    wp.y = sin(wp.x * 0.55 + uTime * 0.9) * 0.45 + cos(wp.z * 0.8 + uTime * 0.7) * 0.35;
+
+                    // Ring turns
+                    vec3 rp = aRing;
+                    rp.xy = rot(rp.xy, uTime * 0.15);
+
+                    vec3 p = sp;
+                    p = mix(p, gp, stepW(0.0));
+                    p = mix(p, wp, stepW(1.0));
+                    p = mix(p, rp, stepW(2.0));
+                    p = mix(p, sp, stepW(3.0));
+
+                    p = mix(p, aScatter, uIntro * (0.6 + aRand * 0.4));
+
+                    // Cursor pushes particles away
+                    vec3 away = p - uMouse;
+                    float near = smoothstep(1.9, 0.0, length(away.xy));
+                    p += normalize(away + vec3(0.0001)) * near * uPush * 1.1;
+
+                    // Scroll velocity twists the cloud
+                    p.xz = rot(p.xz, uTwist * (p.y * 0.15));
+
+                    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+                    gl_Position = projectionMatrix * mv;
+                    gl_PointSize = min(uSize * (0.55 + aRand * 0.9) * (9.0 / -mv.z), uSize * 5.0);
+
+                    vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
+                    vAlpha = 0.45 + 0.55 * sin(uTime * 1.5 + aRand * 40.0) * 0.5 + 0.25;
+                }
+            `,
+            fragmentShader: /* glsl */`
+                uniform float uOpacity;
+                varying vec3 vColor;
+                varying float vAlpha;
+                void main() {
+                    float d = length(gl_PointCoord - 0.5);
+                    float a = smoothstep(0.5, 0.0, d);
+                    gl_FragColor = vec4(vColor, a * vAlpha * uOpacity);
+                }
+            `,
+        });
+
+        const points = new THREE.Points(geometry, material);
+        const group = new THREE.Group();
+        group.add(points);
+        scene.add(group);
+
+        let sceneReady = false;
+        function setSceneTheme(t) {
+            uniforms.uC0.value.set(t.accent);
+            uniforms.uC1.value.set(t.p1);
+            uniforms.uC2.value.set(t.p2);
+            const light = t.mode === 'light';
+            material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+            material.needsUpdate = true;
+            if (reduceMotion && sceneReady) render(0);
+        }
+        setSceneTheme(themePalette());
+        window.addEventListener('bp:theme', (e) => setSceneTheme(e.detail));
+
+        const raycaster = new THREE.Raycaster();
+        const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        const hit = new THREE.Vector3();
+        const ndc = new THREE.Vector2();
+        let lastMove = 0;
+        const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+        window.addEventListener('pointermove', () => { lastMove = performance.now(); }, { passive: true });
+
+        const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+        window.addEventListener('pointermove', (e) => {
+            pointer.tx = (e.clientX / window.innerWidth) * 2 - 1;
+            pointer.ty = (e.clientY / window.innerHeight) * 2 - 1;
+        }, { passive: true });
+
+        // Touch: a finger on the screen pushes the particles, even while scrolling
+        let touchActive = false;
+        const onTouch = (e) => {
+            const p = e.touches[0];
+            if (!p) return;
+            touchActive = true;
+            lastMove = performance.now();
+            pointer.tx = (p.clientX / window.innerWidth) * 2 - 1;
+            pointer.ty = (p.clientY / window.innerHeight) * 2 - 1;
+        };
+        window.addEventListener('touchstart', onTouch, { passive: true });
+        window.addEventListener('touchmove', onTouch, { passive: true });
+        window.addEventListener('touchend', () => { lastMove = performance.now() - 1200; }, { passive: true });
+
+        // Phone tilt nudges the scene (no permission prompt: works where the browser allows it)
+        const tilt = { x: 0, y: 0, tx: 0, ty: 0, base: null };
+        if (!finePointer && 'DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+            window.addEventListener('deviceorientation', (e) => {
+                if (e.gamma == null || e.beta == null) return;
+                if (tilt.base === null) tilt.base = e.beta;
+                tilt.tx = Math.max(-1, Math.min(1, e.gamma / 30));
+                tilt.ty = Math.max(-1, Math.min(1, (e.beta - tilt.base) / 30));
+            }, { passive: true });
+        }
+
+        function resize() {
+            renderer.setSize(window.innerWidth, window.innerHeight, false);
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            if (reduceMotion) render(0);
+        }
+        window.addEventListener('resize', resize);
+
+        let spin = 0;
+        let lastT = 0;
+        function render(time) {
+            const t = time * 0.001;
+            const dt = Math.min(0.05, Math.max(0, t - lastT));
+            lastT = t;
+
+            pointer.x += (pointer.tx - pointer.x) * 0.05;
+            pointer.y += (pointer.ty - pointer.y) * 0.05;
+            tilt.x += (tilt.tx - tilt.x) * 0.06;
+            tilt.y += (tilt.ty - tilt.y) * 0.06;
+
+            const stage = scene3d.stage;
+            uniforms.uTime.value = t;
+            uniforms.uStage.value = stage;
+            uniforms.uIntro.value = scene3d.intro;
+            const twistTarget = Math.max(-1.5, Math.min(1.5, scene3d.velocity * 0.04));
+            uniforms.uTwist.value += (twistTarget - uniforms.uTwist.value) * 0.08;
+            scene3d.velocity *= 0.92;
+
+            // Dim the cloud while it sits behind reading content
+            const solo = Math.max(1 - stage, stage - 3, 0); // 1 at stage 0 and 4
+            uniforms.uOpacity.value = 0.5 + 0.5 * Math.min(1, solo);
+
+            const aspect = camera.aspect;
+            const narrow = aspect < 1;
+            const xFactor = Math.min(1, aspect / 1.6);
+            group.position.x = scene3d.x * xFactor;
+            group.position.y = scene3d.y + (narrow ? 1.7 * Math.max(0, 1 - stage) + 3.2 * Math.max(0, stage - 3) : 0);
+            group.scale.setScalar(scene3d.scale * (narrow ? 0.8 : 1));
+
+            spin += dt * 0.12;
+            uniforms.uSpin.value = spin;
+            group.rotation.x = scene3d.rotX + pointer.y * 0.12 + tilt.y * 0.25;
+            group.rotation.y = pointer.x * 0.3 + tilt.x * 0.45;
+            camera.position.z = scene3d.camZ;
+
+            // Project the cursor onto the scene plane, in the cloud's local space
+            const active = (finePointer || touchActive) && time - lastMove < 1800;
+            uniforms.uPush.value += ((active ? 1 : 0) - uniforms.uPush.value) * 0.06;
+            if (uniforms.uPush.value > 0.01) {
+                ndc.set(pointer.tx, -pointer.ty);
+                raycaster.setFromCamera(ndc, camera);
+                if (raycaster.ray.intersectPlane(plane, hit)) {
+                    group.updateMatrixWorld();
+                    uniforms.uMouse.value.copy(group.worldToLocal(hit));
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        sceneReady = true;
+        if (reduceMotion) {
+            render(0);
+            return;
+        }
+        // Adaptive quality: if frames run slow, drop resolution, then particle count
+        let frames = 0;
+        let slowTime = 0;
+        let level = 0;
+        let prev = performance.now();
+        const tick = () => {
+            const now = performance.now();
+            const ft = now - prev;
+            prev = now;
+            render(now);
+            if (document.hidden || ft > 250) return;
+            frames++;
+            slowTime += ft;
+            if (frames === 90) {
+                const avg = slowTime / frames;
+                if (avg > 22 && level < 2) {
+                    level++;
+                    if (level === 1) {
+                        renderer.setPixelRatio(1);
+                        renderer.setSize(window.innerWidth, window.innerHeight, false);
+                        uniforms.uSize.value = small ? 3.4 : 3.0;
+                    } else {
+                        geometry.setDrawRange(0, Math.floor(COUNT * 0.55));
+                    }
+                }
+                frames = 0;
+                slowTime = 0;
+            }
+        };
+        if (hasGsap) gsap.ticker.add(tick);
+        else {
+            const loop = () => {
+                tick();
+                requestAnimationFrame(loop);
+            };
+            requestAnimationFrame(loop);
+        }
+    }
+
+
+    // ---- AI assistant ---------------------------------------------------
+    // Talks to /api/chat (api/chat.js). The Gemini key lives only on the server.
+    const CHAT_ENDPOINT = '/api/chat';
+    function initChat() {
+        const dock = document.getElementById('chatDock');
+        if (!dock) return;
+        const panel = document.getElementById('chatPanel');
+        const toggle = document.getElementById('chatToggle');
+        const closeBtn = document.getElementById('chatClose');
+        const log = document.getElementById('chatLog');
+        const form = document.getElementById('chatForm');
+        const input = document.getElementById('chatInput');
+        const send = form.querySelector('.chat-send');
+        const suggest = document.getElementById('chatSuggest');
+        const history = [];
+        let busy = false;
+        let open = false;
+
+        function setOpen(next) {
+            open = next;
+            toggle.setAttribute('aria-expanded', String(open));
+            dock.classList.toggle('is-open', open);
+            dock.classList.remove('is-hidden');
+            panel.hidden = !open;
+            const phone = window.matchMedia('(max-width: 640px)').matches;
+            if (open) {
+                if (phone && lenis) lenis.stop();
+                if (hasGsap && !reduceMotion) {
+                    gsap.fromTo(panel, { opacity: 0, y: 24, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'power3.out' });
+                }
+                if (!phone) input.focus({ preventScroll: true });
+                log.scrollTop = log.scrollHeight;
+            } else {
+                if (lenis && !menuOpen) lenis.start();
+                toggle.focus({ preventScroll: true });
+            }
+        }
+
+        // Plain text in, with emails and links turned into anchors. Never innerHTML for replies.
+        function addMessage(text, kind) {
+            const p = document.createElement('p');
+            p.className = `chat-msg is-${kind}`;
+            const re = /(https?:\/\/[^\s)]+|[\w.+-]+@[\w-]+\.[\w.]+)/g;
+            let last = 0;
+            for (const m of text.matchAll(re)) {
+                const value = m[0].replace(/[.,]+$/, '');
+                p.append(text.slice(last, m.index));
+                const a = document.createElement('a');
+                a.textContent = value;
+                if (/^https?:/.test(value)) {
+                    a.href = value; a.target = '_blank'; a.rel = 'noopener';
+                } else {
+                    a.href = `mailto:${value}`;
+                }
+                p.append(a);
+                last = m.index + value.length;
+            }
+            p.append(text.slice(last));
+            log.append(p);
+            log.scrollTop = log.scrollHeight;
+            if (hasGsap && !reduceMotion) gsap.from(p, { opacity: 0, y: 10, duration: 0.35, ease: 'power2.out' });
+            return p;
+        }
+
+        async function ask(question) {
+            question = question.trim();
+            if (!question || busy) return;
+            busy = true;
+            send.disabled = true;
+            suggest.hidden = true;
+            addMessage(question, 'user');
+            history.push({ role: 'user', content: question });
+            const typing = document.createElement('p');
+            typing.className = 'chat-msg is-bot';
+            typing.setAttribute('aria-label', 'Assistant is typing');
+            typing.innerHTML = '<span class="chat-typing"><i></i><i></i><i></i></span>';
+            log.append(typing);
+            log.scrollTop = log.scrollHeight;
+            try {
+                const res = await fetch(CHAT_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ messages: history.slice(-12) }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.reply) throw new Error(data.error || '');
+                history.push({ role: 'assistant', content: data.reply });
+                addMessage(data.reply, 'bot');
+            } catch (err) {
+                history.pop();
+                const reason = err.message && !/fetch|network/i.test(err.message) ? err.message : 'The assistant is offline right now.';
+                addMessage(`${reason} You can email ${EMAIL} instead.`, 'error');
+            } finally {
+                typing.remove();
+                busy = false;
+                send.disabled = false;
+            }
+        }
+
+        toggle.addEventListener('click', () => setOpen(!open));
+        closeBtn.addEventListener('click', () => setOpen(false));
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) setOpen(false); });
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const q = input.value;
+            input.value = '';
+            ask(q);
+        });
+        suggest.addEventListener('click', (e) => {
+            const btn = e.target.closest('button');
+            if (btn) ask(btn.textContent);
+        });
+    }
+
+    if (hasGsap) ScrollTrigger.config({ ignoreMobileResize: true });
+    initMarquee();
+    initMotion();
+    initCursor();
+    initScene();
+    initChat();
+})();

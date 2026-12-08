@@ -3,424 +3,535 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Bharath Parthipan - Junior MERN Stack Developer Portfolio">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Bharath Parthipan | Full-stack &amp; Flutter developer</title>
+    <meta name="description" content="Bharath Parthipan, freelance full-stack and Flutter developer in Tiruppur. Web apps with the MERN stack, real-time mobile apps with Flutter.">
     <meta name="author" content="Bharath Parthipan">
-    <title>Bharath Parthipan | MERN Stack Developer</title>
-    <link rel="stylesheet" href="style.css">
+    <meta name="theme-color" content="#17163F">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Bharath Parthipan | Full-stack &amp; Flutter developer">
+    <meta property="og:description" content="Web apps with the MERN stack, real-time mobile apps with Flutter.">
+    <meta property="og:image" content="public/tshirt.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317163F'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='800' font-size='28' text-anchor='middle' fill='%23E8AE3A'%3EBP%3C/text%3E%3C/svg%3E">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Syne:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap"
-        rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/devicon/devicon@latest/devicon.min.css">
-    
-    <!-- Premium Animation & Scroll Libraries -->
-    <script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-    <script src="https://unpkg.com/split-type"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script>
+        (function (root) {
+            root.classList.add('js');
+            // Apply the saved theme before first paint (written by script.js)
+            try {
+                var saved = JSON.parse(localStorage.getItem('bp-theme-vars') || 'null');
+                if (saved) for (var k in saved) root.style.setProperty(k, saved[k]);
+            } catch (e) {}
+            var forceMotion = /[?&]motion=1\b/.test(location.search);
+            if (!forceMotion && window.matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('reduce-motion');
+        })(document.documentElement);
+    </script>
+
+    <script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+    <script src="script.js" defer></script>
 </head>
 
 <body>
-    <!-- Preloader -->
-    <div id="preloader">
-        <div class="loader-content">
-            <div class="loader-logo">BP.</div>
-            <div class="loader-progress"></div>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <!-- Loader: counts up, then splits open -->
+    <div class="loader" id="loader" aria-hidden="true">
+        <div class="loader-panel loader-panel-top"></div>
+        <div class="loader-panel loader-panel-bottom"></div>
+        <div class="loader-inner">
+            <span class="loader-name">Bharath Parthipan</span>
+            <span class="loader-count" id="loaderCount">0</span>
         </div>
+        <div class="loader-bar"><span id="loaderBar"></span></div>
     </div>
 
-    <!-- Noise Overlay -->
-    <div class="noise-overlay"></div>
+    <!-- Cursor ring (fine pointers only) -->
+    <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor-label" id="cursorLabel"></span></div>
 
-    <!-- 3D Floating Shapes Background -->
-    <div class="floating-shapes">
-        <div class="shape shape-1"></div>
-        <div class="shape shape-2"></div>
-        <div class="shape shape-3"></div>
-        <div class="shape shape-4"></div>
-        <div class="shape shape-5"></div>
-        <div class="shape shape-6"></div>
+    <!-- Theme switcher -->
+    <div class="theme-dock" id="themeDock">
+        <div class="theme-panel" id="themePanel" role="dialog" aria-label="Colour theme" hidden>
+            <p class="theme-panel-title">Theme</p>
+            <div class="theme-swatches" id="themeSwatches" role="radiogroup" aria-label="Theme"></div>
+            <label class="theme-custom">
+                <span>Custom accent</span>
+                <input type="color" id="accentPicker" value="#E8AE3A">
+            </label>
+            <button type="button" class="theme-reset" id="themeReset">Reset to default</button>
+        </div>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-expanded="false" aria-controls="themePanel" aria-label="Change colour theme">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.3"/><circle cx="10.5" cy="7" r="1.3"/><circle cx="15" cy="7.5" r="1.3"/></svg>
+        </button>
     </div>
 
-    <!-- Mobile Touch Ripple Effect -->
-    <canvas id="rippleCanvas"></canvas>
+    <!-- AI assistant: answers questions about the portfolio through /api/chat -->
+    <div class="chat-dock" id="chatDock">
+        <section class="chat-panel" id="chatPanel" role="dialog" aria-label="Ask about Bharath" hidden>
+            <header class="chat-head">
+                <div>
+                    <p class="chat-title">Ask about Bharath</p>
+                    <p class="chat-sub">AI answers from this portfolio. For a quote, email him.</p>
+                </div>
+                <button type="button" class="chat-close" id="chatClose" aria-label="Close chat">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </header>
+            <div class="chat-log" id="chatLog" aria-live="polite" data-lenis-prevent>
+                <p class="chat-msg is-bot">Hi! Ask me anything about Bharath's skills, projects or how to hire him.</p>
+            </div>
+            <div class="chat-suggest" id="chatSuggest">
+                <button type="button">What does he build?</button>
+                <button type="button">Tell me about the field-service app</button>
+                <button type="button">Is he available for freelance?</button>
+                <button type="button">Which tech stack does he use?</button>
+            </div>
+            <form class="chat-form" id="chatForm" autocomplete="off">
+                <label class="sr-only" for="chatInput">Your question</label>
+                <input id="chatInput" name="q" type="text" maxlength="600" placeholder="Type a question" required>
+                <button type="submit" class="chat-send" aria-label="Send question">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+                </button>
+            </form>
+        </section>
+        <button type="button" class="chat-toggle" id="chatToggle" aria-expanded="false" aria-controls="chatPanel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z"/><path d="M9 8.5h6M9 11.5h4"/></svg>
+            <span class="chat-toggle-label">Ask AI about me</span>
+        </button>
+    </div>
 
-    <!-- Loading Screen -->
-    <!-- Old Loader removed -->
+    <!-- 3D particle scene, fixed behind every section -->
+    <canvas id="scene-canvas" aria-hidden="true"></canvas>
 
-    <!-- Scroll Progress Bar -->
-    <div class="scroll-progress" id="scrollProgress"></div>
+    <div class="scroll-progress" aria-hidden="true"><span id="scrollProgress"></span></div>
 
-    <!-- Theme Toggle Button -->
-    <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
-        <svg class="theme-icon sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="5"></circle>
-            <line x1="12" y1="1" x2="12" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="23"></line>
-            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-            <line x1="1" y1="12" x2="3" y2="12"></line>
-            <line x1="21" y1="12" x2="23" y2="12"></line>
-            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-        </svg>
-        <svg class="theme-icon moon-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-        </svg>
-    </button>
-    <!-- Navigation -->
-    <nav class="navbar" id="navbar">
-        <div class="nav-container">
-            <a href="#home" class="nav-logo">
-                <span class="logo-text">BP</span>
-                <span class="logo-dot">.</span>
-            </a>
-            <ul class="nav-menu" id="navMenu">
-                <li><a href="#home" class="nav-link active">Home</a></li>
+    <header class="nav" id="nav">
+        <a href="#home" class="nav-logo" aria-label="Bharath Parthipan, back to top">BP</a>
+        <nav class="nav-primary" aria-label="Primary">
+            <ul class="nav-links" id="navLinks">
                 <li><a href="#about" class="nav-link">About</a></li>
-                <li><a href="#skills" class="nav-link">Skills</a></li>
+                <li><a href="#services" class="nav-link">Services</a></li>
+                <li><a href="#experience" class="nav-link">Experience</a></li>
                 <li><a href="#projects" class="nav-link">Projects</a></li>
                 <li><a href="#contact" class="nav-link">Contact</a></li>
             </ul>
-            <div class="nav-actions" style="display: flex; align-items: center; gap: 20px;">
-                <div class="theme-customizer">
-                    <label for="accentColorPicker" class="color-picker-label" title="Customize Theme Color">🎨</label>
-                    <input type="color" id="accentColorPicker" value="#8b5cf6">
-                </div>
-                <div class="hamburger" id="hamburger">
-                    <span></span>
-                    <span></span>
-                    <span></span>
-                </div>
+            <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
+        </nav>
+        <a href="#contact" class="nav-cta">Hire me</a>
+        <button class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="mobileMenu">Menu</button>
+    </header>
+
+    <div class="mobile-menu" id="mobileMenu" hidden>
+        <p class="mobile-menu-status"><span class="pulse" aria-hidden="true"></span>Available for freelance work</p>
+        <ul class="mobile-menu-links">
+            <li><a href="#about" data-nav="about">About</a></li>
+            <li><a href="#services" data-nav="services">Services</a></li>
+            <li><a href="#experience" data-nav="experience">Experience</a></li>
+            <li><a href="#skills" data-nav="skills">Skills</a></li>
+            <li><a href="#projects" data-nav="projects">Projects</a></li>
+            <li><a href="#contact" data-nav="contact">Contact</a></li>
+        </ul>
+        <div class="mobile-menu-foot">
+            <a class="mobile-menu-email" href="mailto:bharath.parthiban.official@gmail.com">bharath.parthiban.official@gmail.com</a>
+            <div class="mobile-menu-social">
+                <a href="https://github.com/Bharath09022002" target="_blank" rel="noopener">GitHub</a>
+                <a href="https://in.linkedin.com/in/bharathparthipan" target="_blank" rel="noopener">LinkedIn</a>
+                <a href="tel:+919894169716">Call</a>
             </div>
         </div>
-    </nav>
+    </div>
 
-    <!-- Hero Section -->
-    <section id="home" class="hero">
-        <div class="hero-background">
-            <canvas id="hero-canvas"></canvas>
-            <div class="hero-gradient-overlay"></div>
-        </div>
-        <div class="container hero-content">
-            <div class="hero-text-wrapper">
-                <p class="hero-greeting">Creative Developer</p>
-                <h1 class="hero-title-massive">
-                    <span class="line-1">Bharath</span><br>
-                    <span class="line-2">Parthipan</span>
+    <main id="main">
+        <!-- ================= Hero ================= -->
+        <section id="home" class="hero" data-section>
+            <div class="wrap hero-inner" id="heroInner">
+                <p class="hero-status"><span class="pulse" aria-hidden="true"></span>Available for freelance work</p>
+                <h1 class="hero-title">
+                    <span class="mask"><span class="hero-line">Bharath</span></span>
+                    <span class="mask"><span class="hero-line">Parthipan</span></span>
                 </h1>
-                <div class="hero-bottom-info">
-                    <p class="hero-description">
-                        Building premium digital experiences with the MERN stack.<br> Focused on clean code, strong logic, and Awwwards-winning interfaces.
-                    </p>
-                    <div class="hero-cta-group">
-                        <div class="hero-cta">
-                            <a href="#projects" class="btn btn-primary btn-magnetic">View Work</a>
-                            <a href="#contact" class="btn btn-secondary btn-magnetic">Contact</a>
-                        </div>
-                        <div class="hero-social">
-                            <a href="https://github.com/Bharath09022002" target="_blank" rel="noopener" class="social-link btn-magnetic">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-                            </a>
-                            <a href="https://in.linkedin.com/in/bharathparthipan" target="_blank" rel="noopener" class="social-link btn-magnetic">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path><rect x="2" y="9" width="4" height="12"></rect><circle cx="4" cy="4" r="2"></circle></svg>
-                            </a>
-                        </div>
+                <div class="hero-foot">
+                    <p class="hero-lede">Full-stack and Flutter developer. I build web apps with the MERN stack and real-time mobile apps with Flutter, and I'm moving into AI engineering.</p>
+                    <div class="hero-actions">
+                        <a href="#projects" class="btn btn-solid">See projects</a>
+                        <a href="#contact" class="btn btn-line">Get in touch</a>
+                    </div>
+                </div>
+                <dl class="hero-facts">
+                    <div><dt>Based in</dt><dd>Tiruppur, India</dd></div>
+                    <div><dt>Builds</dt><dd>Web, Android, iOS</dd></div>
+                    <div><dt>Main stack</dt><dd>MERN and Flutter</dd></div>
+                    <div><dt>Working as</dt><dd>Freelancer since 2026</dd></div>
+                </dl>
+            </div>
+        </section>
+
+        <!-- ================= About ================= -->
+        <section id="about" class="section" data-section>
+            <div class="wrap section-grid">
+                <header class="section-head">
+                    <h2 class="section-title">About</h2>
+                    <p class="section-intro">Who I am and how I approach a build.</p>
+                </header>
+                <div class="section-body">
+                    <p class="statement" id="aboutStatement">I like software that feels quick, holds up under real use and is easy to read six months later. I work across the stack: React interfaces, Node and Express APIs, MongoDB data, and Flutter apps that run on phones in the field. Tiruppur runs on knitting thousands of threads into one fabric, and that's how I think about a product: every layer has to hold together.</p>
+
+                    <div class="about-cards">
+                        <article class="info-card">
+                            <h3>Education</h3>
+                            <ul class="kv-list">
+                                <li><strong>MCA</strong><span>RVS College of Arts and Science</span></li>
+                                <li><strong>BCA</strong><span>RVS College of Arts and Science</span></li>
+                                <li><strong>School</strong><span>Kongu Vellalar Hr Sec School, Angeri Palayam</span></li>
+                            </ul>
+                        </article>
+                        <article class="info-card">
+                            <h3>Right now</h3>
+                            <p>Finishing a real-time field-service app for Android before its Play Store release, and learning to build with LLMs, from retrieval to agents.</p>
+                        </article>
+                        <article class="info-card">
+                            <h3>What I care about</h3>
+                            <ul class="tick-list">
+                                <li>Clear code that other developers can pick up</li>
+                                <li>Fast, readable screens on cheap phones</li>
+                                <li>Security basics done properly</li>
+                            </ul>
+                        </article>
                     </div>
                 </div>
             </div>
-        </div>
-        <div class="scroll-indicator">
-            <p class="scroll-text">Scroll to explore</p>
-            <div class="scroll-line"></div>
-        </div>
-    </section>
+        </section>
 
-    <!-- About Section -->
-    <section id="about" class="section bento-section">
-        <div class="container">
-            <div class="section-header fade-in-up">
-                <span class="section-tag">Get To Know Me</span>
-                <h2 class="section-title">Who I Am</h2>
+        <!-- ================= Interlude: pinned kinetic words ================= -->
+        <section class="interlude" id="interlude" aria-label="Design, build, ship">
+            <div class="interlude-stage">
+                <p class="interlude-word">Design.</p>
+                <p class="interlude-word">Build.</p>
+                <p class="interlude-word">Ship.</p>
+                <p class="interlude-caption">From the first sketch to the app store, one developer and no hand-offs.</p>
             </div>
-            
-            <div class="bento-grid">
-                <!-- Bento Item: Bio (Takes up 2 columns) -->
-                <div class="bento-box bento-large fade-in-up">
-                    <div class="bento-content">
-                        <h3>About Me</h3>
-                        <p>I'm a passionate <strong>MERN Stack Developer</strong> based in <strong>Tiruppur, Tamil Nadu</strong>. I focus on creating digital products that are not only performant and secure but also visually striking and immersive.</p>
-                        <h4 style="margin-top: 15px; color: var(--primary-light); font-size: 16px;">Education</h4>
-                        <ul style="list-style: none; margin-top: 5px; color: var(--text-secondary); font-size: 15px; line-height: 1.6;">
-                            <li><strong style="color: var(--text-primary);">MCA</strong> – RVS College of Arts and Science</li>
-                            <li><strong style="color: var(--text-primary);">BCA</strong> – RVS College of Arts and Science</li>
-                            <li><strong style="color: var(--text-primary);">Schooling</strong> – Kongu Vellalar Hr Sec School, Angeri Palayam</li>
+        </section>
+
+        <!-- ================= Services ================= -->
+        <section id="services" class="section" data-section>
+            <div class="wrap section-grid">
+                <header class="section-head">
+                    <h2 class="section-title">Services</h2>
+                    <p class="section-intro">The kinds of work you can hire me for.</p>
+                </header>
+                <div class="section-body services-grid">
+                    <article class="service">
+                        <svg class="service-icon" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="26" height="18" rx="3"/><path d="M11 29h10M16 24v5"/></svg>
+                        <h3>Web applications</h3>
+                        <p>Dashboards, booking and e-commerce sites with React on the front and Node and Express behind it.</p>
+                        <p class="service-stack">React, Tailwind, Node.js, Express, MongoDB</p>
+                    </article>
+                    <article class="service">
+                        <svg class="service-icon" viewBox="0 0 32 32" aria-hidden="true"><rect x="9" y="3" width="14" height="26" rx="3"/><path d="M14 25h4"/></svg>
+                        <h3>Mobile apps</h3>
+                        <p>Flutter apps for Android and iOS with login, maps, live location, push notifications and offline handling.</p>
+                        <p class="service-stack">Flutter, Dart, Riverpod, Firebase</p>
+                    </article>
+                    <article class="service">
+                        <svg class="service-icon" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="8" rx="10" ry="4"/><path d="M6 8v8c0 2.2 4.5 4 10 4s10-1.8 10-4V8M6 16v8c0 2.2 4.5 4 10 4s10-1.8 10-4v-8"/></svg>
+                        <h3>APIs and real-time backends</h3>
+                        <p>REST APIs, authentication, file uploads and live updates over sockets, built to be tested.</p>
+                        <p class="service-stack">Express, MongoDB, Socket.IO, JWT</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= Experience ================= -->
+        <section id="experience" class="section" data-section>
+            <div class="wrap section-grid">
+                <header class="section-head">
+                    <h2 class="section-title">Experience</h2>
+                    <p class="section-intro">Work and study, most recent first.</p>
+                </header>
+                <div class="section-body">
+                    <ol class="timeline" id="timeline">
+                        <li class="timeline-item">
+                            <p class="timeline-when">Aug 2026 to now</p>
+                            <div class="timeline-card">
+                                <h3>Freelance full-stack and Flutter developer</h3>
+                                <p class="timeline-where">Self-employed, Tiruppur</p>
+                                <ul class="tick-list">
+                                    <li>Built a technician app for a field-service company: OTP login, KYC, live job map and real-time job updates.</li>
+                                    <li>Set up push notifications, crash reporting and secure on-device storage for production.</li>
+                                    <li>Write integration and unit tests and work against a staging server before each release.</li>
+                                </ul>
+                            </div>
+                        </li>
+                        <li class="timeline-item">
+                            <p class="timeline-when">Postgraduate</p>
+                            <div class="timeline-card">
+                                <h3>Master of Computer Applications (MCA)</h3>
+                                <p class="timeline-where">RVS College of Arts and Science</p>
+                                <p>Built the canteen payment system and the college library system as full-stack Node projects.</p>
+                            </div>
+                        </li>
+                        <li class="timeline-item">
+                            <p class="timeline-when">Undergraduate</p>
+                            <div class="timeline-card">
+                                <h3>Bachelor of Computer Applications (BCA)</h3>
+                                <p class="timeline-where">RVS College of Arts and Science</p>
+                                <p>Programming foundations, databases and web development.</p>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= Skills ================= -->
+        <section id="skills" class="section skills" data-section>
+            <div class="wrap section-grid">
+                <header class="section-head">
+                    <h2 class="section-title">Skills</h2>
+                    <p class="section-intro">Tools I use every week, and what I'm learning next.</p>
+                </header>
+                <div class="section-body skill-columns">
+                    <div class="skill-col">
+                        <h3>Frontend</h3>
+                        <ul class="skill-list">
+                            <li>React</li>
+                            <li>JavaScript</li>
+                            <li>Tailwind CSS</li>
+                            <li>HTML and CSS</li>
                         </ul>
                     </div>
-                    <div class="bento-glow"></div>
-                </div>
-
-                <!-- Bento Item: Stats -->
-                <div class="bento-box bento-stats fade-in-up">
-                    <div class="bento-content stat-group">
-                        <div class="stat">
-                            <h4 class="stat-number" data-target="3">0</h4>
-                            <span>Projects</span>
-                        </div>
-                        <div class="stat">
-                            <h4 class="stat-number" data-target="8">0</h4>
-                            <span>Tech Stack</span>
-                        </div>
-                        <div class="stat">
-                            <h4 class="stat-number" data-target="100">0</h4>
-                            <span>Commits</span>
-                        </div>
-                    </div>
-                    <div class="bento-glow"></div>
-                </div>
-
-            </div>
-        </div>
-    </section>
-
-    <!-- Skills Section -->
-    <section id="skills" class="section bento-section" style="padding-top: 0;">
-        <div class="container">
-            <div class="section-header fade-in-up">
-                <span class="section-tag">Expertise</span>
-                <h2 class="section-title">My Skills & Tools</h2>
-            </div>
-            
-            <div class="bento-grid">
-                <!-- Bento Item: Frontend Skills -->
-                <div class="bento-box bento-skills fade-in-up">
-                    <div class="bento-content">
-                        <h3>Frontend</h3>
-                        <div class="skills-mini-grid">
-                            <div class="skill-pill"><i class="devicon-react-original colored"></i> React</div>
-                            <div class="skill-pill"><i class="devicon-tailwindcss-original colored"></i> Tailwind</div>
-                            <div class="skill-pill"><i class="devicon-javascript-plain colored"></i> JS</div>
-                            <div class="skill-pill"><i class="devicon-html5-plain colored"></i> HTML5</div>
-                            <div class="skill-pill"><i class="devicon-flutter-plain colored"></i> Flutter</div>
-                        </div>
-                    </div>
-                    <div class="bento-glow"></div>
-                </div>
-
-                <!-- Bento Item: Backend Skills -->
-                <div class="bento-box bento-skills fade-in-up">
-                    <div class="bento-content">
+                    <div class="skill-col">
                         <h3>Backend</h3>
-                        <div class="skills-mini-grid">
-                            <div class="skill-pill"><i class="devicon-nodejs-plain colored"></i> Node.js</div>
-                            <div class="skill-pill"><i class="devicon-express-original"></i> Express</div>
-                            <div class="skill-pill"><i class="devicon-mongodb-plain colored"></i> MongoDB</div>
-                            <div class="skill-pill"><i class="devicon-firebase-plain colored"></i> Firebase</div>
-                        </div>
+                        <ul class="skill-list">
+                            <li>Node.js</li>
+                            <li>Express</li>
+                            <li>MongoDB</li>
+                            <li>Socket.IO</li>
+                        </ul>
                     </div>
-                    <div class="bento-glow"></div>
-                </div>
-
-                <!-- Bento Item: Tools -->
-                <div class="bento-box bento-tools fade-in-up">
-                    <div class="bento-content">
-                        <h3>Tools</h3>
-                        <div class="skills-mini-grid">
-                            <div class="skill-pill"><i class="devicon-git-plain colored"></i> Git</div>
-                            <div class="skill-pill"><i class="devicon-github-original"></i> GitHub</div>
-                            <div class="skill-pill"><i class="devicon-vscode-plain colored"></i> VSCode</div>
-                        </div>
+                    <div class="skill-col">
+                        <h3>Mobile</h3>
+                        <ul class="skill-list">
+                            <li>Flutter</li>
+                            <li>Dart</li>
+                            <li>Riverpod</li>
+                            <li>Firebase</li>
+                        </ul>
                     </div>
-                    <div class="bento-glow"></div>
-                </div>
-                
-                <!-- Bento Item: Location/Status -->
-                <div class="bento-box bento-status fade-in-up">
-                    <div class="bento-content status-wrapper">
-                        <div class="status-indicator">
-                            <div class="pulse-dot"></div>
-                            <p>Open for Work</p>
-                        </div>
-                        <p class="location-text">📍 Tiruppur</p>
+                    <div class="skill-col">
+                        <h3>Learning</h3>
+                        <ul class="skill-list skill-list-soft">
+                            <li>LLM APIs</li>
+                            <li>Retrieval (RAG)</li>
+                            <li>AI agents</li>
+                            <li>Python</li>
+                        </ul>
                     </div>
-                    <div class="bento-glow"></div>
                 </div>
             </div>
-        </div>
-    </section>
-
-    <!-- Projects Section (Horizontal Scroll) -->
-    <section id="projects" class="projects-horizontal-section">
-        <div class="projects-header-sticky">
-            <div class="container">
-                <span class="section-tag">My Work</span>
-                <h2 class="section-title">Featured Projects</h2>
+            <div class="marquee" aria-hidden="true">
+                <div class="marquee-track" id="marqueeTrack">
+                    <span>React</span><span>Node.js</span><span>Express</span><span>MongoDB</span><span>Flutter</span><span>Dart</span><span>Riverpod</span><span>Firebase</span><span>Socket.IO</span><span>Tailwind CSS</span><span>Git</span><span>GitHub</span>
+                </div>
             </div>
-        </div>
-        
-        <div class="horizontal-scroll-container">
-            <div class="horizontal-scroll-track" id="projects-track">
-                <!-- Project 1 -->
-                <div class="horizontal-project-card">
-                    <div class="h-project-image">
-                       <img src="public/tshirt.png" alt="Premium Tshirt Website">
-                       <div class="h-project-overlay">
-                           <a href="https://t-shirt-5i8l.onrender.com/" target="_blank" class="h-project-btn">Live View</a>
-                           <a href="https://github.com/Bharath09022002/T-shirt.git" target="_blank" class="h-project-btn">View Code</a>
-                       </div>
-                    </div>
-                    <div class="h-project-info">
-                        <h3>Premium Tshirt Website</h3>
-                        <p>A premium 3D T-shirt customization website featuring interactive 3D models. Users can customize colors and upload their own logos to create personalized apparel designs.</p>
-                        <div class="project-tech">
-                            <span class="tech-tag">React</span>
-                            <span class="tech-tag">Three.js</span>
-                            <span class="tech-tag">Tailwind CSS</span>
-                            <span class="tech-tag">Framer Motion</span>
-                        </div>
-                    </div>
-                </div>
+        </section>
 
-                <!-- Project 2 -->
-                <div class="horizontal-project-card">
-                    <div class="h-project-image">
-                       <img src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?q=80&w=2190&auto=format&fit=crop" alt="Library">
-                       <div class="h-project-overlay">
-                           <a href="https://github.com/Bharath09022002" target="_blank" class="h-project-btn">View Code</a>
-                       </div>
+        <!-- ================= Projects (pinned horizontal on desktop) ================= -->
+        <section id="projects" class="projects" data-section>
+            <div class="projects-pin">
+                <div class="wrap projects-head">
+                    <div>
+                        <h2 class="section-title">Projects</h2>
+                        <p class="section-intro">Selected work. Keep scrolling to move through it.</p>
                     </div>
-                    <div class="h-project-info">
-                        <h3>College Library Application</h3>
-                        <p>A full-featured library management system with separate Admin and User modules, complete book catalog management, and streamlined issue/return workflows.</p>
-                        <div class="project-tech">
-                            <span class="tech-tag">Node.js</span>
-                            <span class="tech-tag">MongoDB</span>
-                            <span class="tech-tag">EJS</span>
-                            <span class="tech-tag">Express</span>
-                        </div>
-                    </div>
+                    <p class="projects-count" aria-hidden="true"><span id="projectIndex">01</span> / 05</p>
                 </div>
-
-                <!-- Project 3 -->
-                <div class="horizontal-project-card">
-                    <div class="h-project-image">
-                       <img src="https://images.unsplash.com/photo-1556740738-b6a63e27c4df?q=80&w=2070&auto=format&fit=crop" alt="Payment">
-                       <div class="h-project-overlay">
-                           <a href="https://github.com/Bharath09022002" target="_blank" class="h-project-btn">View Code</a>
-                       </div>
-                    </div>
-                    <div class="h-project-info">
-                        <h3>Canteen Payment System</h3>
-                        <p>A digital payment solution for campus canteens featuring secure login, wallet balance management, and seamless order processing for students and staff.</p>
-                        <div class="project-tech">
-                            <span class="tech-tag">Node.js</span>
-                            <span class="tech-tag">MongoDB</span>
-                            <span class="tech-tag">EJS</span>
-                            <span class="tech-tag">Express</span>
-                        </div>
-                    </div>
+                <div class="projects-viewport">
+                    <ol class="projects-track" id="projectsTrack">
+                        <li class="project">
+                            <article class="project-card">
+                                <div class="project-media project-cover project-cover-map" aria-hidden="true">
+                                    <span>Field service</span>
+                                </div>
+                                <div class="project-body">
+                                    <p class="project-meta">Freelance, 2026, In final testing</p>
+                                    <h3>Field-service technician app</h3>
+                                    <p>Android app technicians use to accept jobs, navigate to customers and report finished work, with updates arriving live.</p>
+                                    <ul class="tick-list">
+                                        <li>OTP login with SMS autofill and KYC upload</li>
+                                        <li>Live job map with background location tracking</li>
+                                        <li>Real-time job status over Socket.IO, FCM push</li>
+                                        <li>Crashlytics, secure storage, root detection</li>
+                                    </ul>
+                                    <p class="project-tech">Flutter, Riverpod, go_router, Dio, Socket.IO, Firebase, flutter_map</p>
+                                    <p class="project-note">Client code is private.</p>
+                                </div>
+                            </article>
+                        </li>
+                        <li class="project">
+                            <article class="project-card">
+                                <div class="project-media">
+                                    <img src="public/tshirt.png" alt="3D T-shirt customiser showing a shirt model with a colour palette" loading="lazy">
+                                </div>
+                                <div class="project-body">
+                                    <p class="project-meta">Personal project, Live</p>
+                                    <h3>3D T-shirt customiser</h3>
+                                    <p>Pick a colour, drop in your logo and see the shirt update live on a 3D model you can rotate.</p>
+                                    <ul class="tick-list">
+                                        <li>Real-time colour and decal changes on a 3D model</li>
+                                        <li>Logo upload applied as a texture</li>
+                                        <li>Animated panels with Framer Motion</li>
+                                    </ul>
+                                    <p class="project-tech">React, Three.js, Tailwind CSS, Framer Motion</p>
+                                    <div class="project-links">
+                                        <a href="https://t-shirt-5i8l.onrender.com/" target="_blank" rel="noopener">Open live site</a>
+                                        <a href="https://github.com/Bharath09022002/T-shirt" target="_blank" rel="noopener">Read the code</a>
+                                    </div>
+                                </div>
+                            </article>
+                        </li>
+                        <li class="project">
+                            <article class="project-card">
+                                <div class="project-media project-cover" aria-hidden="true"><span>Library</span></div>
+                                <div class="project-body">
+                                    <p class="project-meta">College project, MCA</p>
+                                    <h3>College library system</h3>
+                                    <p>A library system for a college, with separate admin and student areas.</p>
+                                    <ul class="tick-list">
+                                        <li>Book catalogue with add, edit and search</li>
+                                        <li>Issue and return tracking per student</li>
+                                        <li>Role-based admin and student logins</li>
+                                    </ul>
+                                    <p class="project-tech">Node.js, Express, MongoDB, EJS</p>
+                                    <div class="project-links">
+                                        <a href="https://github.com/Bharath09022002" target="_blank" rel="noopener">View on GitHub</a>
+                                    </div>
+                                </div>
+                            </article>
+                        </li>
+                        <li class="project">
+                            <article class="project-card">
+                                <div class="project-media project-cover project-cover-alt" aria-hidden="true"><span>Canteen</span></div>
+                                <div class="project-body">
+                                    <p class="project-meta">College project, MCA</p>
+                                    <h3>Canteen payment system</h3>
+                                    <p>Students and staff pay for canteen orders from a wallet instead of cash.</p>
+                                    <ul class="tick-list">
+                                        <li>Secure login for students and staff</li>
+                                        <li>Wallet top-up and balance history</li>
+                                        <li>Order placement and processing</li>
+                                    </ul>
+                                    <p class="project-tech">Node.js, Express, MongoDB, EJS</p>
+                                    <div class="project-links">
+                                        <a href="https://github.com/Bharath09022002" target="_blank" rel="noopener">View on GitHub</a>
+                                    </div>
+                                </div>
+                            </article>
+                        </li>
+                        <li class="project">
+                            <article class="project-card project-card-end">
+                                <h3>More on GitHub</h3>
+                                <p>Experiments, practice repos and work in progress.</p>
+                                <a href="https://github.com/Bharath09022002" target="_blank" rel="noopener" class="btn btn-line">Open GitHub profile</a>
+                            </article>
+                        </li>
+                    </ol>
                 </div>
-
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- Contact Section -->
-    <section id="contact" class="contact section">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-tag">Let's Connect</span>
-                <h2 class="section-title">Get In Touch</h2>
-                <p class="section-description">
-                    Have a project in mind or want to collaborate? Feel free to reach out!
-                </p>
+        <!-- ================= Process ================= -->
+        <section id="process" class="section" data-section>
+            <div class="wrap section-grid">
+                <header class="section-head">
+                    <h2 class="section-title">How I work</h2>
+                    <p class="section-intro">What happens between your first message and launch.</p>
+                </header>
+                <ol class="section-body steps" id="steps">
+                    <li class="step">
+                        <span class="step-num">1</span>
+                        <h3>Understand the job</h3>
+                        <p>We agree on who uses the app, what they need to do and what done looks like.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-num">2</span>
+                        <h3>Plan screens and data</h3>
+                        <p>I sketch the main screens and the API and database shape before writing code.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-num">3</span>
+                        <h3>Build in small releases</h3>
+                        <p>You get a working build to try every week, on a staging server or your phone.</p>
+                    </li>
+                    <li class="step">
+                        <span class="step-num">4</span>
+                        <h3>Test and ship</h3>
+                        <p>Tests, a final check on real devices, then release to the web or the Play Store.</p>
+                    </li>
+                </ol>
             </div>
-            <div class="contact-content">
-                <div class="contact-info">
-                    <div class="contact-card">
-                        <div class="contact-icon">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z">
-                                </path>
-                                <polyline points="22,6 12,13 2,6"></polyline>
-                            </svg>
-                        </div>
-                        <h3>Email</h3>
-                        <a href="mailto:bharath.parthiban.official@gmail.com">bharath.parthiban.official@gmail.com</a>
-                    </div>
-                    <div class="contact-card">
-                        <div class="contact-icon">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <path
-                                    d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z">
-                                </path>
-                            </svg>
-                        </div>
-                        <h3>Phone</h3>
-                        <a href="tel:+919894169716">+91-9894169716</a>
-                    </div>
-                    <div class="contact-card">
-                        <div class="contact-icon">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                                <circle cx="12" cy="10" r="3"></circle>
-                            </svg>
-                        </div>
-                        <h3>Location</h3>
-                        <p>Tiruppur, Tamil Nadu, India</p>
-                    </div>
+        </section>
+
+        <!-- ================= Contact ================= -->
+        <section id="contact" class="section contact" data-section>
+            <div class="wrap contact-grid">
+                <div>
+                    <h2 class="contact-title" id="contactTitle">Let's build something.</h2>
+                    <p class="contact-lede">Tell me what you're building. I usually reply within a day.</p>
+                    <a class="contact-email" href="mailto:bharath.parthiban.official@gmail.com">bharath.parthiban.official@gmail.com</a>
+                    <ul class="contact-meta">
+                        <li><a href="tel:+919894169716">+91 98941 69716</a></li>
+                        <li><a href="https://in.linkedin.com/in/bharathparthipan" target="_blank" rel="noopener">LinkedIn</a></li>
+                        <li><a href="https://github.com/Bharath09022002" target="_blank" rel="noopener">GitHub</a></li>
+                    </ul>
                 </div>
-                <form class="contact-form" id="contactForm">
-                    <div class="form-group">
-                        <input type="text" id="name" name="name" placeholder="Your Name" required>
+                <form class="contact-form" id="contactForm" novalidate>
+                    <div class="form-row">
+                        <label>
+                            <span>Your name</span>
+                            <input type="text" name="name" autocomplete="name" required>
+                        </label>
+                        <label>
+                            <span>Your email</span>
+                            <input type="email" name="email" autocomplete="email" required>
+                        </label>
                     </div>
-                    <div class="form-group">
-                        <input type="email" id="email" name="email" placeholder="Your Email" required>
-                    </div>
-                    <div class="form-group">
-                        <input type="text" id="subject" name="subject" placeholder="Subject" required>
-                    </div>
-                    <div class="form-group">
-                        <textarea id="message" name="message" rows="5" placeholder="Your Message" required></textarea>
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-submit">
-                        <span>Send Message</span>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <line x1="22" y1="2" x2="11" y2="13"></line>
-                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                        </svg>
-                    </button>
+                    <label>
+                        <span>What do you need?</span>
+                        <select name="type">
+                            <option>Web application</option>
+                            <option>Mobile app</option>
+                            <option>API or backend</option>
+                            <option>Something else</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Message</span>
+                        <textarea name="message" rows="5" required></textarea>
+                    </label>
+                    <button type="submit" class="btn btn-solid">Send message</button>
+                    <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
                 </form>
             </div>
-        </div>
-    </section>
+        </section>
+    </main>
 
-    <!-- Footer -->
     <footer class="footer">
-        <div class="container">
-            <div class="footer-content">
-                <p class="footer-text">
-                    Designed & Built by <strong>Bharath Parthipan</strong>
-                </p>
-                <div class="footer-social">
-                    <a href="https://github.com/Bharath09022002" target="_blank" rel="noopener"
-                        class="footer-link">GitHub</a>
-                    <a href="https://in.linkedin.com/in/bharathparthipan" target="_blank" rel="noopener"
-                        class="footer-link">LinkedIn</a>
-                    <a href="mailto:bharath.parthiban.official@gmail.com" class="footer-link">Email</a>
-                </div>
-            </div>
-            <p class="footer-copyright">© 2026 All rights reserved.</p>
+        <div class="wrap">
+            <p class="footer-name" id="footerName" aria-hidden="true">Bharath Parthipan</p>
+        </div>
+        <div class="wrap footer-inner">
+            <p>Designed and built by Bharath Parthipan, <span id="year">2026</span>.</p>
+            <a href="#home" class="footer-top">Back to top</a>
         </div>
     </footer>
-
-    <script src="script.js"></script>
 </body>
 
 </html>
