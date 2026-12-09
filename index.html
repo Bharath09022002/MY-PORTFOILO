@@ -40,6 +40,8 @@
     </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317163F'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='800' font-size='28' text-anchor='middle' fill='%23E8AE3A'%3EBP%3C/text%3E%3C/svg%3E">
 
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/public/icons/icon-192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -51,6 +53,17 @@
             try {
                 var saved = JSON.parse(localStorage.getItem('bp-theme-vars') || 'null');
                 if (saved) for (var k in saved) root.style.setProperty(k, saved[k]);
+                // First visit: follow the OS light/dark setting
+                else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
+                    var paper = { '--bg': '#F3F4F9', '--surface': '#FFFFFF', '--surface-2': '#E4E6F1', '--text': '#1B1A3A', '--muted': '#5D5B7A', '--accent': '#4B44D6', '--on-accent': '#FFFFFF', '--shadow': '#9A9CB8' };
+                    for (var p in paper) root.style.setProperty(p, paper[p]);
+                    root.style.colorScheme = 'light';
+                    root.dataset.autoTheme = 'paper';
+                }
+            } catch (e) {}
+            try {
+                var surface = localStorage.getItem('bp-surface');
+                if (surface === 'glass' || surface === 'neu') root.classList.add('surface-' + surface);
             } catch (e) {}
             var forceMotion = /[?&]motion=1\b/.test(location.search);
             if (!forceMotion && window.matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('reduce-motion');
@@ -85,9 +98,20 @@
         <div class="theme-panel" id="themePanel" role="dialog" aria-label="Colour theme" hidden>
             <p class="theme-panel-title">Theme</p>
             <div class="theme-swatches" id="themeSwatches" role="radiogroup" aria-label="Theme"></div>
+            <p class="theme-sub">Card style</p>
+            <div class="surface-switch" id="surfaceSwitch" role="radiogroup" aria-label="Card style">
+                <button type="button" role="radio" data-surface="flat">Flat</button>
+                <button type="button" role="radio" data-surface="glass">Glass</button>
+                <button type="button" role="radio" data-surface="neu">Neumorph</button>
+            </div>
             <label class="theme-custom">
                 <span>Custom accent</span>
                 <input type="color" id="accentPicker" value="#E8AE3A">
+            </label>
+            <label class="theme-sound">
+                <span>Interface sounds</span>
+                <input type="checkbox" id="soundToggle" role="switch">
+                <i aria-hidden="true"></i>
             </label>
             <button type="button" class="theme-reset" id="themeReset">Reset to default</button>
         </div>
@@ -119,7 +143,10 @@
             </div>
             <form class="chat-form" id="chatForm" autocomplete="off">
                 <label class="sr-only" for="chatInput">Your question</label>
-                <input id="chatInput" name="q" type="text" maxlength="600" placeholder="Type a question" required>
+                <input id="chatInput" name="q" type="text" maxlength="600" placeholder="Type or speak a question" required>
+                <button type="button" class="chat-mic" id="chatMic" aria-label="Ask by voice" aria-pressed="false" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                </button>
                 <button type="submit" class="chat-send" aria-label="Send question">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
                 </button>
@@ -141,10 +168,37 @@
         </div>
     </div>
 
+    <!-- Terminal: press ` (backtick) or pick it in Ctrl K -->
+    <div class="term" id="term" hidden>
+        <div class="term-box" role="dialog" aria-modal="true" aria-label="Terminal">
+            <div class="term-bar"><i></i><i></i><i></i><span>bharath@portfolio: ~</span><button type="button" class="term-close" id="termClose" aria-label="Close terminal">✕</button></div>
+            <div class="term-log" id="termLog" aria-live="polite" data-lenis-prevent></div>
+            <form class="term-line" id="termForm" autocomplete="off">
+                <label for="termInput" class="term-prompt">&gt;</label>
+                <input id="termInput" type="text" spellcheck="false" autocapitalize="off" aria-label="Command">
+            </form>
+        </div>
+    </div>
+
     <!-- 3D particle scene, fixed behind every section -->
     <canvas id="scene-canvas" aria-hidden="true"></canvas>
 
     <div class="scroll-progress" aria-hidden="true"><span id="scrollProgress"></span></div>
+
+    <!-- Side rail: one dot per section, click to jump (wide screens) -->
+    <nav class="rail" id="rail" aria-label="Sections">
+        <a href="#home" data-rail="home"><span>Home</span></a>
+        <a href="#about" data-rail="about"><span>About</span></a>
+        <a href="#services" data-rail="services"><span>Services</span></a>
+        <a href="#experience" data-rail="experience"><span>Experience</span></a>
+        <a href="#skills" data-rail="skills"><span>Skills</span></a>
+        <a href="#projects" data-rail="projects"><span>Projects</span></a>
+        <a href="#process" data-rail="process"><span>How I work</span></a>
+        <a href="#contact" data-rail="contact"><span>Contact</span></a>
+    </nav>
+
+    <!-- Page wipe used when leaving for the case study -->
+    <div class="page-wipe" id="pageWipe" aria-hidden="true"></div>
 
     <header class="nav" id="nav">
         <a href="#home" class="nav-logo" aria-label="Bharath Parthipan, back to top">BP</a>
@@ -180,6 +234,7 @@
                 <a href="https://in.linkedin.com/in/bharathparthipan" target="_blank" rel="noopener">LinkedIn</a>
                 <a href="https://wa.me/919894169716" target="_blank" rel="noopener">WhatsApp</a>
                 <a href="tel:+919894169716">Call</a>
+                <a href="/public/Bharath-Parthipan-CV.pdf" download data-cv>CV</a>
             </div>
         </div>
     </div>
@@ -199,14 +254,25 @@
                         <a href="#projects" class="btn btn-solid">See projects</a>
                         <a href="#contact" class="btn btn-line">Get in touch</a>
                     </div>
+                    <a class="hero-cv" href="/public/Bharath-Parthipan-CV.pdf" download data-cv>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+                        Download CV (PDF)
+                    </a>
                 </div>
                 <dl class="hero-facts">
-                    <div><dt>Based in</dt><dd>Tiruppur, India</dd></div>
+                    <div><dt>Based in</dt><dd>Tiruppur, India <span class="local-time" id="localTime"></span></dd></div>
                     <div><dt>Builds</dt><dd>Web, Android, iOS</dd></div>
                     <div><dt>Main stack</dt><dd>MERN and Flutter</dd></div>
                     <div><dt>Working as</dt><dd>Freelancer since 2026</dd></div>
                 </dl>
             </div>
+            <a href="#about" class="hero-badge" id="heroBadge" aria-label="Scroll to About">
+                <svg class="hero-badge-text" id="heroBadgeText" viewBox="0 0 200 200" aria-hidden="true">
+                    <defs><path id="badgeCircle" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0"/></defs>
+                    <text><textPath href="#badgeCircle">Scroll to explore · Click the particles · </textPath></text>
+                </svg>
+                <svg class="hero-badge-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg>
+            </a>
         </section>
 
         <!-- ================= About ================= -->
@@ -394,8 +460,34 @@
                     <ol class="projects-track" id="projectsTrack">
                         <li class="project">
                             <article class="project-card">
-                                <div class="project-media project-cover project-cover-map" aria-hidden="true">
-                                    <span>Field service</span>
+                                <div class="project-media project-cover project-cover-map project-phone-media">
+                                    <div class="phone" aria-hidden="true">
+                                        <div class="phone-notch"></div>
+                                        <div class="phone-screen">
+                                            <div class="ps ps-otp">
+                                                <p class="ps-kicker">Verify</p>
+                                                <p class="ps-h">Enter the code</p>
+                                                <p class="ps-sub">Sent by SMS to +91 •••• ••716</p>
+                                                <div class="ps-otp-boxes"><i>4</i><i>8</i><i>1</i><i class="is-caret"></i></div>
+                                                <span class="ps-btn">Verify</span>
+                                            </div>
+                                            <div class="ps ps-offer">
+                                                <p class="ps-kicker">On duty</p>
+                                                <div class="ps-card">
+                                                    <p class="ps-badge">New job offer</p>
+                                                    <p class="ps-h">AC service</p>
+                                                    <p class="ps-sub">2.4 km away · now</p>
+                                                    <div class="ps-row"><span class="ps-btn ps-btn-ghost">Decline</span><span class="ps-btn">Accept</span></div>
+                                                    <span class="ps-timer"></span>
+                                                </div>
+                                            </div>
+                                            <div class="ps ps-map">
+                                                <svg viewBox="0 0 120 200"><path class="ps-route" d="M20 175 C 30 140, 85 140, 80 105 S 40 70, 95 30"/><circle class="ps-me" cx="20" cy="175" r="5"/><circle class="ps-pin" cx="95" cy="30" r="6"/></svg>
+                                                <p class="ps-chip">Arriving in 6 min</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span class="phone-note">Illustration, not the client's real screens</span>
                                 </div>
                                 <div class="project-body">
                                     <p class="project-meta">Freelance, 2026, In final testing</p>
@@ -410,6 +502,7 @@
                                     <p class="project-tech">Flutter, Riverpod, go_router, Dio, Socket.IO, Firebase, flutter_map</p>
                                     <div class="project-links">
                                         <a href="/case-study/field-service">Read the case study</a>
+                                        <button type="button" class="ask-ai" data-ask="Tell me about the field-service technician app">Ask AI about this</button>
                                     </div>
                                     <p class="project-note">Client code is private.</p>
                                 </div>
@@ -418,21 +511,26 @@
                         <li class="project">
                             <article class="project-card">
                                 <div class="project-media">
-                                    <img src="public/tshirt.png" alt="3D T-shirt customiser showing a shirt model with a colour palette" loading="lazy">
+                                    <picture>
+                                        <source srcset="public/tshirt.webp" type="image/webp">
+                                        <img src="public/tshirt.png" width="1600" height="723" alt="ÉLEV product page: a black T-shirt beside the headline Premium Cotton Tee" loading="lazy" decoding="async">
+                                    </picture>
                                 </div>
                                 <div class="project-body">
                                     <p class="project-meta">Personal project, Live</p>
-                                    <h3>3D T-shirt customiser</h3>
-                                    <p>Pick a colour, drop in your logo and see the shirt update live on a 3D model you can rotate.</p>
+                                    <h3>Scroll-driven T-shirt product page</h3>
+                                    <p>A premium product page where scrolling turns the T-shirt through a 240-frame animation while the page fades from black to white.</p>
                                     <ul class="tick-list">
-                                        <li>Real-time colour and decal changes on a 3D model</li>
-                                        <li>Logo upload applied as a texture</li>
-                                        <li>Animated panels with Framer Motion</li>
+                                        <li>240 frames drawn to a canvas, synced to scroll</li>
+                                        <li>Loading screen with real preload progress</li>
+                                        <li>Features, fabric, collar styles and buy sections</li>
                                     </ul>
-                                    <p class="project-tech">React, Three.js, Tailwind CSS, Framer Motion</p>
+                                    <p class="project-tech">Next.js 14, React 18, Tailwind CSS</p>
                                     <div class="project-links">
+                                        <a href="/case-study/tshirt">Read the case study</a>
                                         <a href="https://t-shirt-5i8l.onrender.com/" target="_blank" rel="noopener">Open live site</a>
                                         <a href="https://github.com/Bharath09022002/T-shirt" target="_blank" rel="noopener">Read the code</a>
+                                        <button type="button" class="ask-ai" data-ask="Tell me about the T-shirt product page project">Ask AI about this</button>
                                     </div>
                                 </div>
                             </article>
@@ -450,6 +548,7 @@
                                         <li>Role-based admin and student logins</li>
                                     </ul>
                                     <p class="project-tech">Node.js, Express, MongoDB, EJS</p>
+                                    <div class="project-links"><button type="button" class="ask-ai" data-ask="Tell me about the college library system">Ask AI about this</button></div>
                                     <p class="project-note">College project. Code not published.</p>
                                 </div>
                             </article>
@@ -467,6 +566,7 @@
                                         <li>Order placement and processing</li>
                                     </ul>
                                     <p class="project-tech">Node.js, Express, MongoDB, EJS</p>
+                                    <div class="project-links"><button type="button" class="ask-ai" data-ask="Tell me about the canteen payment system">Ask AI about this</button></div>
                                     <p class="project-note">College project. Code not published.</p>
                                 </div>
                             </article>
@@ -475,6 +575,10 @@
                             <article class="project-card project-card-end">
                                 <h3>More on GitHub</h3>
                                 <p>Experiments, practice repos and work in progress.</p>
+                                <div class="gh" id="ghActivity" hidden>
+                                    <div class="gh-grid" id="ghGrid" role="img" aria-label="Public GitHub activity over the last 13 weeks"></div>
+                                    <p class="gh-stats" id="ghStats"></p>
+                                </div>
                                 <a href="https://github.com/Bharath09022002" target="_blank" rel="noopener" class="btn btn-line">Open GitHub profile</a>
                             </article>
                         </li>
@@ -515,6 +619,53 @@
             </div>
         </section>
 
+        <!-- ================= CTA band ================= -->
+        <a href="#contact" class="cta-band" id="ctaBand" aria-label="Have a project? Go to the contact form">
+            <span class="cta-track" id="ctaTrack" aria-hidden="true">
+                <span>Have a project?</span><span class="cta-dot">✦</span><span>Let's talk</span><span class="cta-dot">✦</span><span>Have a project?</span><span class="cta-dot">✦</span><span>Let's talk</span><span class="cta-dot">✦</span>
+            </span>
+        </a>
+
+        <!-- ================= AI project brief ================= -->
+        <section id="brief" class="section brief" data-section hidden>
+            <div class="wrap section-grid">
+                <header class="section-head">
+                    <h2 class="section-title">Plan your project</h2>
+                    <p class="section-intro">Not sure what to ask for? Describe the idea and the AI drafts a brief you can send me.</p>
+                </header>
+                <div class="section-body">
+                    <form class="brief-form" id="briefForm">
+                        <label>
+                            <span>What kind of project?</span>
+                            <select name="type">
+                                <option>Web application</option>
+                                <option>Mobile app</option>
+                                <option>API or backend</option>
+                                <option>Something else</option>
+                            </select>
+                        </label>
+                        <label>
+                            <span>Your idea, in your own words</span>
+                            <textarea name="idea" rows="4" maxlength="1500" required placeholder="Example: an app for my gym where members book classes and pay monthly, and I see who's coming."></textarea>
+                        </label>
+                        <button type="submit" class="btn btn-solid" id="briefSubmit">Draft my brief</button>
+                        <p class="form-status" id="briefStatus" role="status" aria-live="polite"></p>
+                    </form>
+                    <article class="brief-out" id="briefOut" hidden tabindex="-1">
+                        <p class="brief-kicker">Draft brief, made by AI</p>
+                        <h3 id="briefTitle"></h3>
+                        <p class="brief-summary" id="briefSummary"></p>
+                        <div class="brief-cols" id="briefCols"></div>
+                        <p class="brief-note">No prices or timelines here: those come after a short chat.</p>
+                        <div class="brief-actions">
+                            <button type="button" class="btn btn-solid" id="briefUse">Send this brief to Bharath</button>
+                            <button type="button" class="btn btn-line" id="briefCopy">Copy</button>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+
         <!-- ================= Contact ================= -->
         <section id="contact" class="section contact" data-section>
             <div class="wrap contact-grid">
@@ -527,7 +678,9 @@
                         <li><a href="https://wa.me/919894169716?text=Hi%20Bharath%2C%20I%20saw%20your%20portfolio." target="_blank" rel="noopener">WhatsApp</a></li>
                         <li><a href="https://in.linkedin.com/in/bharathparthipan" target="_blank" rel="noopener">LinkedIn</a></li>
                         <li><a href="https://github.com/Bharath09022002" target="_blank" rel="noopener">GitHub</a></li>
+                        <li><a href="/public/Bharath-Parthipan-CV.pdf" download data-cv>CV (PDF)</a></li>
                     </ul>
+                    <a class="btn btn-line contact-book" href="#" data-booking target="_blank" rel="noopener" hidden>Book a 15-minute call</a>
                 </div>
                 <form class="contact-form" id="contactForm" novalidate>
                     <div class="form-row">

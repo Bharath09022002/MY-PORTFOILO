@@ -30,3 +30,14 @@ Opens on http://localhost:5517 (add `?motion=1` if Windows "reduce motion" is on
 | `vercel.json` | Clean URLs, security headers, caching for `public/`. |
 
 Quick navigation: press Ctrl/⌘ + K or `/` on the site.
+
+## Build and deploy
+- `npm run dev`: local site with the AI chat, brief and contact APIs on http://localhost:5517
+- `npm run build`: minified copy in `dist/`. Vercel runs this automatically (`vercel.json` sets the build command and output folder).
+- The service worker (offline support) only registers on the deployed site, never on localhost.
+
+## Things to fill in
+- **Booking link:** set `BOOKING_URL` at the top of `script.js` to your Cal.com or Calendly link. The "Book a call" buttons stay hidden until you do.
+- **CV:** edit `cv.html`, then regenerate the PDF while `npm run dev` is running:
+  `"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --no-pdf-header-footer --print-to-pdf="public\Bharath-Parthipan-CV.pdf" http://localhost:5517/cv`
+- **AI knowledge:** `api/_profile.js` is everything the chat knows. Update it whenever the site changes.

@@ -13,8 +13,47 @@
     const FORM_ENDPOINT = '/api/contact';
     const EMAIL = 'bharath.parthiban.official@gmail.com';
     const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+    // Paste your Cal.com or Calendly link here to show the "Book a call" buttons. Empty = hidden.
+    const BOOKING_URL = '';
+    const CV_URL = '/public/Bharath-Parthipan-CV.pdf';
 
     const root = document.documentElement;
+    root.classList.add('chat-off'); // removed once /api/chat answers
+
+    // ---- Interface sounds (Web Audio, no files; off by default) -------
+    let audioCtx = null;
+    let soundOn = false;
+    try { soundOn = localStorage.getItem('bp-sound') === '1'; } catch (err) { /* storage blocked */ }
+    let lastSfx = 0;
+    function sfx(kind) {
+        if (!soundOn) return;
+        const now = performance.now();
+        if (now - lastSfx < 40) return;
+        lastSfx = now;
+        try {
+            audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const t = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const presets = {
+                click: { type: 'sine', from: 620, to: 420, dur: 0.07, vol: 0.05 },
+                tick: { type: 'triangle', from: 1400, to: 1200, dur: 0.025, vol: 0.015 },
+                open: { type: 'sine', from: 440, to: 880, dur: 0.14, vol: 0.045 },
+                sweep: { type: 'sine', from: 260, to: 720, dur: 0.35, vol: 0.04 },
+                shock: { type: 'sine', from: 180, to: 60, dur: 0.4, vol: 0.07 },
+            };
+            const p = presets[kind] || presets.click;
+            osc.type = p.type;
+            osc.frequency.setValueAtTime(p.from, t);
+            osc.frequency.exponentialRampToValueAtTime(p.to, t + p.dur);
+            gain.gain.setValueAtTime(p.vol, t);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + p.dur);
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start(t);
+            osc.stop(t + p.dur + 0.02);
+        } catch (err) { /* audio unavailable */ }
+    }
 
     // Vercel Web Analytics: loads only on the deployed site (enable it in the Vercel dashboard).
     const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith('github.io');
@@ -46,6 +85,7 @@
     try {
         const stored = JSON.parse(localStorage.getItem('bp-theme') || 'null');
         if (stored && THEMES[stored.key]) themeState = stored;
+        else if (root.dataset.autoTheme && THEMES[root.dataset.autoTheme]) themeState = { key: root.dataset.autoTheme, accent: null };
     } catch (err) { /* storage blocked */ }
 
     function onAccentFor(hex) {
@@ -77,6 +117,7 @@
         } catch (err) { /* storage blocked */ }
         window.dispatchEvent(new CustomEvent('bp:theme', { detail: t }));
         syncThemeUI();
+        sfx('sweep');
     }
 
     // Circular reveal from the point the visitor clicked
@@ -144,6 +185,25 @@
     document.getElementById('themeReset').addEventListener('click', (e) => {
         changeTheme(() => { themeState = { key: DEFAULT_THEME, accent: null }; }, e.clientX, e.clientY);
     });
+
+    // Card style: flat (default), glass or neumorphism. Saved separately from colours.
+    const surfaceSwitch = document.getElementById('surfaceSwitch');
+    let surface = 'flat';
+    try { surface = localStorage.getItem('bp-surface') || 'flat'; } catch (err) { /* storage blocked */ }
+    function setSurface(next) {
+        surface = ['glass', 'neu'].includes(next) ? next : 'flat';
+        root.classList.remove('surface-glass', 'surface-neu');
+        if (surface !== 'flat') root.classList.add(`surface-${surface}`);
+        surfaceSwitch.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.surface === surface)));
+        try { localStorage.setItem('bp-surface', surface); } catch (err) { /* storage blocked */ }
+    }
+    surfaceSwitch.querySelectorAll('button').forEach((b) => {
+        b.addEventListener('click', (e) => {
+            if (b.dataset.surface === surface) return;
+            changeTheme(() => setSurface(b.dataset.surface), e.clientX, e.clientY);
+        });
+    });
+    setSurface(surface);
 
     function setThemePanel(open) {
         themeToggle.setAttribute('aria-expanded', String(open));
@@ -249,7 +309,7 @@
     // Short tap feedback on touch screens that support it
     if (window.matchMedia('(pointer: coarse)').matches && 'vibrate' in navigator) {
         document.addEventListener('click', (e) => {
-            if (e.target.closest('a, button, .theme-swatch, input[type="color"], select')) {
+            if (navigator.userActivation?.isActive !== false && e.isTrusted && e.target.closest('a, button, .theme-swatch, input[type="color"], select')) {
                 try { navigator.vibrate(8); } catch (_) { /* blocked until user gesture */ }
             }
         });
@@ -304,9 +364,10 @@
     }
 
     // Sections without their own nav link light up the closest one
-    const navFor = { home: null, about: 'about', services: 'services', experience: 'experience', skills: 'experience', projects: 'projects', process: 'projects', contact: 'contact' };
+    const navFor = { home: null, about: 'about', services: 'services', experience: 'experience', skills: 'experience', projects: 'projects', process: 'projects', brief: 'contact', contact: 'contact' };
     let activeId;
     const menuLinks = [...document.querySelectorAll('.mobile-menu-links a')];
+    const railLinks = [...document.querySelectorAll('#rail a')];
     let activeSection;
     function setMenuCurrent(section) {
         if (section === activeSection) return;
@@ -340,6 +401,7 @@
             if (!entry.isIntersecting) return;
             setActive(navFor[entry.target.id] ?? null);
             setMenuCurrent(entry.target.id);
+            railLinks.forEach((a) => a.classList.toggle('is-current', a.dataset.rail === entry.target.id));
         });
     }, { rootMargin: '-50% 0px -50% 0px' });
     document.querySelectorAll('[data-section]').forEach((s) => sectionObserver.observe(s));
@@ -412,6 +474,17 @@
         }
     });
 
+    // Tracks whether an element is on screen, so per-frame work can skip it when it isn't
+    function whenVisible(el, onChange) {
+        const state = { on: true };
+        if (!el || !('IntersectionObserver' in window)) return state;
+        new IntersectionObserver(([entry]) => {
+            state.on = entry.isIntersecting;
+            if (onChange) onChange(state.on);
+        }, { rootMargin: '100px' }).observe(el);
+        return state;
+    }
+
     // ---- Marquee (always moving, speeds up and reverses with scroll) ----
     function initMarquee() {
         const track = document.getElementById('marqueeTrack');
@@ -419,7 +492,9 @@
         if (reduceMotion || !hasGsap) return;
         let pos = 0;
         let dir = -1;
+        const seen = whenVisible(track);
         gsap.ticker.add((time, delta) => {
+            if (!seen.on) return;
             const v = scene3d.velocity;
             if (Math.abs(v) > 0.5) dir = v > 0 ? -1 : 1;
             const speed = 0.04 + Math.min(Math.abs(v) * 0.02, 0.6);
@@ -430,6 +505,8 @@
             track.style.transform = `translate3d(${pos}px, 0, 0)`;
         });
     }
+
+    let projectsST = null; // pinned projects ScrollTrigger, used by drag-to-scroll
 
     // ---- GSAP choreography -------------------------------------------
     function splitWords(el) {
@@ -578,7 +655,7 @@
         // 6b. Interlude: pinned words fly at the camera while it dives into the galaxy
         const words = gsap.utils.toArray('.interlude-word');
         const kinetic = gsap.timeline({
-            scrollTrigger: { trigger: '#interlude', start: 'top top', end: '+=280%', pin: true, scrub: 1 },
+            scrollTrigger: { trigger: '#interlude', start: 'top top', end: '+=280%', pin: true, scrub: 1, anticipatePin: 1 },
         });
         words.forEach((word, i) => {
             kinetic
@@ -630,7 +707,7 @@
         // 9. Skills drop in column by column
         gsap.utils.toArray('.skill-col').forEach((col, i) => {
             gsap.fromTo(col.querySelectorAll('li'), { yPercent: 80, opacity: 0 }, {
-                yPercent: 0, opacity: 1, stagger: 0.06, duration: 0.9, delay: i * 0.08, ease: 'power3.out',
+                yPercent: 0, opacity: 1, stagger: 0.06, duration: 0.9, delay: i * 0.08, ease: 'power3.out', clearProps: 'transform,opacity',
                 scrollTrigger: { trigger: col, start: 'top 85%', once: true },
             });
         });
@@ -657,6 +734,7 @@
                     end: () => `+=${distance()}`,
                     pin: true,
                     scrub: 1,
+                    anticipatePin: 1,
                     invalidateOnRefresh: true,
                     onUpdate: (self) => {
                         const n = Math.min(items.length, Math.round(self.progress * (items.length - 1)) + 1);
@@ -665,6 +743,7 @@
                 },
             });
 
+            projectsST = slide.scrollTrigger;
             items.forEach((item, i) => {
                 const card = item.querySelector('.project-card');
                 if (i > 0) {
@@ -694,13 +773,21 @@
             });
         }
 
+        // 11b. Phone mockup turns toward you as Projects arrive
+        gsap.fromTo('.phone', { rotateY: -38, rotateX: 14, y: 40 }, {
+            rotateY: -10, rotateX: 4, y: 0, ease: 'none',
+            scrollTrigger: { trigger: '#projects', start: 'top 85%', end: 'top top', scrub: 1 },
+        });
+
         // 12. Process steps fill one after another
         const steps = gsap.utils.toArray('.step');
         ScrollTrigger.create({
             trigger: '#steps', start: 'top 75%', end: 'bottom 45%', scrub: true,
             onUpdate: (self) => {
                 steps.forEach((step, i) => {
-                    step.style.setProperty('--fill', Math.min(1, Math.max(0, self.progress * steps.length - i)).toFixed(3));
+                    const fill = Math.min(1, Math.max(0, self.progress * steps.length - i));
+                    step.style.setProperty('--fill', fill.toFixed(3));
+                    step.classList.toggle('is-done', fill > 0.98);
                 });
             },
         });
@@ -723,6 +810,11 @@
         gsap.fromTo('.contact-form', { y: 80, opacity: 0 }, {
             y: 0, opacity: 1, ease: 'power2.out',
             scrollTrigger: { trigger: '#contact', start: 'top 80%', end: 'top 40%', scrub: 1 },
+        });
+
+        gsap.fromTo('.contact-form > *:not(.hp)', { y: 26, opacity: 0 }, {
+            y: 0, opacity: 1, duration: 0.8, stagger: 0.07, ease: 'power3.out',
+            scrollTrigger: { trigger: '.contact-form', start: 'top 75%', once: true },
         });
 
         // 15. Footer name rises letter by letter
@@ -762,10 +854,10 @@
         }, { passive: true });
         document.documentElement.addEventListener('pointerleave', () => cursor.classList.remove('is-visible'));
 
-        document.querySelectorAll('a, button, input, textarea, select, label').forEach((el) => {
-            el.addEventListener('pointerenter', () => cursor.classList.add('is-link'));
-            el.addEventListener('pointerleave', () => cursor.classList.remove('is-link'));
-        });
+        const HOVERABLE = 'a, button, input, textarea, select, label, .cta-band';
+        document.addEventListener('pointerover', (e) => {
+            cursor.classList.toggle('is-link', !!e.target.closest(HOVERABLE));
+        }, { passive: true });
 
         // Project cards tilt toward the cursor
         gsap.utils.toArray('.project').forEach((item) => {
@@ -783,7 +875,7 @@
             });
         });
 
-        document.querySelectorAll('.btn, .nav-cta, .nav-logo, .menu-toggle, .theme-toggle').forEach((el) => {
+        document.querySelectorAll('.btn, .nav-cta, .nav-logo, .menu-toggle, .theme-toggle, .hero-badge').forEach((el) => {
             const mx = gsap.quickTo(el, 'x', { duration: 0.6, ease: 'elastic.out(1, 0.4)' });
             const my = gsap.quickTo(el, 'y', { duration: 0.6, ease: 'elastic.out(1, 0.4)' });
             el.addEventListener('pointermove', (e) => {
@@ -827,6 +919,7 @@
         camera.position.z = 9;
 
         const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
+        if (lowEnd) root.classList.add('perf-low');
         const COUNT = small ? (lowEnd ? 3500 : 5000) : (lowEnd ? 7000 : 11000);
         const sphere = new Float32Array(COUNT * 3);
         const galaxy = new Float32Array(COUNT * 3);
@@ -909,6 +1002,8 @@
             uC2: { value: new THREE.Color() },
             uMouse: { value: new THREE.Vector3(99, 99, 0) },
             uPush: { value: 0 },
+            uShock: { value: new THREE.Vector3(0, 0, 0) },
+            uShockT: { value: -100 },
         };
 
         const material = new THREE.ShaderMaterial({
@@ -928,6 +1023,8 @@
                 uniform vec3 uC2;
                 uniform vec3 uMouse;
                 uniform float uPush;
+                uniform vec3 uShock;
+                uniform float uShockT;
                 uniform float uTime;
                 uniform float uStage;
                 uniform float uIntro;
@@ -936,6 +1033,7 @@
                 uniform float uSize;
                 varying vec3 vColor;
                 varying float vAlpha;
+                varying float vShock;
 
                 vec2 rot(vec2 v, float a) {
                     float c = cos(a);
@@ -978,6 +1076,15 @@
                     float near = smoothstep(1.9, 0.0, length(away.xy));
                     p += normalize(away + vec3(0.0001)) * near * uPush * 1.1;
 
+                    // Click shockwave: a ring that travels out from the click point
+                    float age = uTime - uShockT;
+                    vec2 fromShock = p.xy - uShock.xy;
+                    float dist = length(fromShock);
+                    float wave = age > 0.0 ? exp(-pow((dist - age * 5.5) * 1.5, 2.0)) * exp(-age * 1.4) : 0.0;
+                    p.xy += normalize(fromShock + vec2(0.0001)) * wave * 0.9;
+                    p.z += wave * 0.6;
+                    vShock = wave;
+
                     // Scroll velocity twists the cloud
                     p.xz = rot(p.xz, uTwist * (p.y * 0.15));
 
@@ -986,7 +1093,8 @@
                     gl_PointSize = min(uSize * (0.55 + aRand * 0.9) * (9.0 / -mv.z), uSize * 5.0);
 
                     vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
-                    vAlpha = 0.45 + 0.55 * sin(uTime * 1.5 + aRand * 40.0) * 0.5 + 0.25;
+                    vColor = mix(vColor, uC0, clamp(vShock * 1.6, 0.0, 1.0));
+                    vAlpha = 0.45 + 0.55 * sin(uTime * 1.5 + aRand * 40.0) * 0.5 + 0.25 + vShock * 0.8;
                 }
             `,
             fragmentShader: /* glsl */`
@@ -1118,6 +1226,20 @@
             renderer.render(scene, camera);
         }
 
+        // Click or tap on empty space sends a shockwave through the particles
+        const NOT_SCENE = 'a, button, input, textarea, select, label, form, .project-card, .chat-dock, .theme-dock, .palette, .mobile-menu, .nav, .rail';
+        window.addEventListener('click', (e) => {
+            if (reduceMotion || e.target.closest(NOT_SCENE) || window.getSelection()?.toString()) return;
+            ndc.set((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1));
+            raycaster.setFromCamera(ndc, camera);
+            if (!raycaster.ray.intersectPlane(plane, hit)) return;
+            group.updateMatrixWorld();
+            uniforms.uShock.value.copy(group.worldToLocal(hit));
+            uniforms.uShockT.value = uniforms.uTime.value;
+            track('particle_shock');
+            sfx('shock');
+        });
+
         sceneReady = true;
         if (reduceMotion) {
             render(0);
@@ -1140,6 +1262,7 @@
                 const avg = slowTime / frames;
                 if (avg > 22 && level < 2) {
                     level++;
+                    root.classList.add('perf-low');
                     if (level === 1) {
                         renderer.setPixelRatio(1);
                         renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -1166,6 +1289,7 @@
     // ---- AI assistant ---------------------------------------------------
     // Talks to /api/chat (api/chat.js). The Gemini key lives only on the server.
     const CHAT_ENDPOINT = '/api/chat';
+    let askAI = () => false;
     function initChat() {
         const dock = document.getElementById('chatDock');
         if (!dock) return;
@@ -1185,7 +1309,11 @@
         dock.classList.add('is-unavailable');
         fetch(CHAT_ENDPOINT, { method: 'GET', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : null))
-            .then((d) => { if (d && d.ok) dock.classList.remove('is-unavailable'); })
+            .then((d) => {
+                if (!d || !d.ok) return;
+                dock.classList.remove('is-unavailable');
+                root.classList.remove('chat-off');
+            })
             .catch(() => {});
 
         const SOURCE_LABELS = {
@@ -1298,6 +1426,49 @@
             }
         }
 
+        // Other parts of the page (project buttons, terminal) open the chat with a question
+        askAI = (question) => {
+            if (dock.classList.contains('is-unavailable')) return false;
+            if (!open) setOpen(true);
+            ask(question);
+            return true;
+        };
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('.ask-ai');
+            if (btn) askAI(btn.dataset.ask);
+        });
+
+        // Voice input (Chrome, Edge, Android). Hidden where the browser can't do it.
+        const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const mic = document.getElementById('chatMic');
+        if (Recognition && mic) {
+            mic.hidden = false;
+            let rec = null;
+            const stop = () => { mic.setAttribute('aria-pressed', 'false'); rec = null; };
+            mic.addEventListener('click', () => {
+                if (rec) { rec.stop(); return; }
+                rec = new Recognition();
+                rec.lang = 'en-IN';
+                rec.interimResults = true;
+                rec.maxAlternatives = 1;
+                mic.setAttribute('aria-pressed', 'true');
+                rec.onresult = (e) => {
+                    const text = [...e.results].map((r) => r[0].transcript).join(' ');
+                    input.value = text;
+                    if (e.results[e.results.length - 1].isFinal) {
+                        input.value = '';
+                        ask(text);
+                    }
+                };
+                rec.onerror = (e) => {
+                    if (e.error === 'not-allowed') addMessage('Microphone access was blocked. You can type your question instead.', 'error');
+                    stop();
+                };
+                rec.onend = stop;
+                try { rec.start(); } catch (err) { stop(); }
+            });
+        }
+
         toggle.addEventListener('click', () => setOpen(!open));
         closeBtn.addEventListener('click', () => setOpen(false));
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) setOpen(false); });
@@ -1332,6 +1503,12 @@
             { group: 'Go to', label: 'How I work', run: go('process') },
             { group: 'Go to', label: 'Contact', run: go('contact') },
             { group: 'Read', label: 'Field-service app case study', run: () => { location.href = '/case-study/field-service'; } },
+            { group: 'Read', label: 'T-shirt product page case study', run: () => { location.href = '/case-study/tshirt'; } },
+            { group: 'Do', label: 'Plan my project with AI', run: go('brief'), when: () => !document.getElementById('brief').hidden },
+            { group: 'Do', label: 'Download CV (PDF)', run: () => { location.href = CV_URL; } },
+            { group: 'Do', label: 'Book a call', run: () => window.open(BOOKING_URL, '_blank', 'noopener'), when: () => Boolean(BOOKING_URL) },
+            { group: 'Do', label: 'Open terminal', run: () => openTerminal() },
+            { group: 'Do', label: 'Turn interface sounds on or off', run: () => setSound(!soundOn) },
             { group: 'Do', label: 'Ask the AI about Bharath', run: click('chatToggle'), when: () => !document.getElementById('chatDock')?.classList.contains('is-unavailable') },
             { group: 'Do', label: 'Message on WhatsApp', run: () => window.open('https://wa.me/919894169716', '_blank', 'noopener') },
             { group: 'Do', label: 'Copy email address', run: () => navigator.clipboard?.writeText(EMAIL).then(() => toast('Email copied')) },
@@ -1392,6 +1569,7 @@
                 lastFocus = document.activeElement;
                 if (menuOpen) setMenu(false);
                 palette.hidden = false;
+                sfx('open');
                 input.value = '';
                 index = 0;
                 render();
@@ -1447,10 +1625,571 @@
         toast.t = setTimeout(() => el.classList.remove('is-on'), 1800);
     }
 
+
+    // ---- UI upgrade: interactions and extra scroll motion -------------
+    function initExtras() {
+        const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+        const animate = hasGsap && !reduceMotion;
+
+        // Live local time in the hero
+        const timeEl = document.getElementById('localTime');
+        if (timeEl) {
+            const fmt = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+            const tick = () => { timeEl.textContent = `· ${fmt.format(new Date())} IST`; };
+            tick();
+            setInterval(tick, 30000);
+        }
+
+        // Text roll: duplicate label slides up on hover
+        document.querySelectorAll('.nav-link, .nav-cta, .btn:not([type="submit"]), .project-links a, .contact-meta a, .mobile-menu-social a').forEach((el) => {
+            if (el.querySelector('svg, .roll') || !el.textContent.trim()) return;
+            const text = el.textContent.trim();
+            const roll = document.createElement('span');
+            roll.className = 'roll';
+            const a = document.createElement('span');
+            a.className = 'roll-a';
+            a.textContent = text;
+            const b = document.createElement('span');
+            b.className = 'roll-b';
+            b.setAttribute('aria-hidden', 'true');
+            b.textContent = text;
+            roll.append(a, b);
+            el.replaceChildren(roll);
+        });
+
+        // Spotlight glow follows the pointer inside cards (one rAF per frame at most)
+        const spots = document.querySelectorAll('.info-card, .timeline-card, .step, .service, .project-card, .contact-form');
+        spots.forEach((el) => el.classList.add('spot'));
+        if (fine) {
+            let pending = null;
+            document.addEventListener('pointermove', (e) => {
+                const el = e.target.closest('.spot');
+                if (!el) return;
+                if (!pending) requestAnimationFrame(() => {
+                    const { el: card, x, y } = pending;
+                    const r = card.getBoundingClientRect();
+                    card.style.setProperty('--mx', `${x - r.left}px`);
+                    card.style.setProperty('--my', `${y - r.top}px`);
+                    pending = null;
+                });
+                pending = { el, x: e.clientX, y: e.clientY };
+            }, { passive: true });
+        }
+
+        // Page wipe when leaving for the case study
+        const wipe = document.getElementById('pageWipe');
+        document.querySelectorAll('a[href^="/case-study"]').forEach((link) => {
+            link.addEventListener('click', (e) => {
+                if (!animate || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                e.preventDefault();
+                gsap.to(wipe, { scaleY: 1, duration: 0.6, ease: 'expo.inOut', onComplete: () => { location.href = link.href; } });
+            });
+        });
+        window.addEventListener('pageshow', () => { if (hasGsap) gsap.set(wipe, { scaleY: 0 }); });
+
+        // CTA band marquee: always moving, speeds up and flips with scroll
+        const ctaTrack = document.getElementById('ctaTrack');
+        ctaTrack.innerHTML += ctaTrack.innerHTML;
+
+        if (!animate) return;
+
+        {
+            let pos = 0;
+            let dir = -1;
+            const seen = whenVisible(ctaTrack);
+            gsap.ticker.add((time, delta) => {
+                if (!seen.on) return;
+                const v = scene3d.velocity;
+                if (Math.abs(v) > 0.5) dir = v > 0 ? -1 : 1;
+                pos += dir * (0.06 + Math.min(Math.abs(v) * 0.025, 0.8)) * delta;
+                const half = ctaTrack.scrollWidth / 2;
+                if (pos <= -half) pos += half;
+                if (pos > 0) pos -= half;
+                ctaTrack.style.transform = `translate3d(${pos}px, 0, 0)`;
+            });
+            gsap.fromTo('#ctaBand', { rotate: -2.5, scale: 1.04 }, {
+                rotate: 0, scale: 1, ease: 'none',
+                scrollTrigger: { trigger: '#ctaBand', start: 'top bottom', end: 'bottom 40%', scrub: true },
+            });
+        }
+
+        // Hero badge spins faster with scroll speed and fades as the hero leaves
+        const badgeText = document.getElementById('heroBadgeText');
+        if (badgeText) {
+            let rot = 0;
+            const seen = whenVisible(badgeText);
+            gsap.ticker.add((time, delta) => {
+                if (!seen.on) return;
+                rot += (0.012 + Math.min(Math.abs(scene3d.velocity) * 0.01, 0.4)) * delta;
+                badgeText.style.transform = `rotate(${rot % 360}deg)`;
+            });
+            gsap.fromTo('#heroBadge', { opacity: 1, scale: 1 }, {
+                opacity: 0, scale: 0.6, ease: 'none', immediateRender: false,
+                scrollTrigger: { trigger: '#home', start: 'top top', end: '45% top', scrub: true },
+            });
+            gsap.from('#heroBadge', { scale: 0, rotate: -120, duration: 1.2, delay: 2.6, ease: 'back.out(1.6)' });
+        }
+
+        // Hero letters hop when the pointer touches them
+        if (fine) {
+            gsap.utils.toArray('.hero-line .char').forEach((c) => {
+                c.addEventListener('pointerenter', () => {
+                    gsap.fromTo(c, { yPercent: 0 }, { yPercent: -16, duration: 0.22, ease: 'power2.out', yoyo: true, repeat: 1, overwrite: 'auto' });
+                });
+            });
+        }
+
+        // Giant outlined words drift sideways behind sections
+        const GHOSTS = { about: 'About', services: 'Services', experience: 'Experience', process: 'Process' };
+        Object.entries(GHOSTS).forEach(([id, word]) => {
+            const section = document.getElementById(id);
+            if (!section) return;
+            const ghost = document.createElement('div');
+            ghost.className = 'ghost';
+            ghost.setAttribute('aria-hidden', 'true');
+            ghost.textContent = word;
+            section.prepend(ghost);
+            gsap.fromTo(ghost, { xPercent: 8 }, {
+                xPercent: -38, ease: 'none',
+                scrollTrigger: { trigger: section, start: 'top bottom', end: 'bottom top', scrub: true },
+            });
+        });
+
+        // Service icons draw themselves in
+        gsap.utils.toArray('.service').forEach((card) => {
+            const shapes = card.querySelectorAll('.service-icon rect, .service-icon path, .service-icon ellipse');
+            shapes.forEach((s) => {
+                s.setAttribute('pathLength', '1');
+                s.style.strokeDasharray = '1';
+            });
+            gsap.fromTo(shapes, { strokeDashoffset: 1 }, {
+                strokeDashoffset: 0, stagger: 0.1, ease: 'none',
+                scrollTrigger: { trigger: card, start: 'top 90%', end: 'top 45%', scrub: true },
+            });
+        });
+
+        // Timeline dates slide in from the left as their card arrives
+        gsap.utils.toArray('.timeline-when').forEach((el) => {
+            gsap.fromTo(el, { x: -30, opacity: 0 }, {
+                x: 0, opacity: 1, ease: 'power2.out',
+                scrollTrigger: { trigger: el, start: 'top 88%', end: 'top 65%', scrub: 1 },
+            });
+        });
+
+        // Process steps tilt toward the pointer
+        if (fine) {
+            gsap.utils.toArray('.step').forEach((el) => {
+                gsap.set(el, { transformPerspective: 900 });
+                const rx = gsap.quickTo(el, 'rotationX', { duration: 0.5, ease: 'power3' });
+                const ry = gsap.quickTo(el, 'rotationY', { duration: 0.5, ease: 'power3' });
+                el.addEventListener('pointermove', (e) => {
+                    const r = el.getBoundingClientRect();
+                    ry(((e.clientX - r.left) / r.width - 0.5) * 12);
+                    rx(-((e.clientY - r.top) / r.height - 0.5) * 10);
+                });
+                el.addEventListener('pointerleave', () => { rx(0); ry(0); });
+            });
+        }
+
+        // Projects: drag the track sideways (moves the page through the pinned range)
+        const viewport = document.querySelector('.projects-viewport');
+        const cursor = document.getElementById('cursor');
+        const cursorLabel = document.getElementById('cursorLabel');
+        if (fine && lenis && viewport && projectsST) {
+            viewport.classList.add('is-draggable');
+            let drag = null;
+            let moved = false;
+            viewport.addEventListener('pointerenter', () => { cursorLabel.textContent = 'Drag'; cursor.classList.add('is-label'); });
+            viewport.addEventListener('pointerleave', () => cursor.classList.remove('is-label'));
+            viewport.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                drag = { x: e.clientX, scroll: lenis.scroll };
+                moved = false;
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!drag) return;
+                const dx = e.clientX - drag.x;
+                if (!moved && Math.abs(dx) < 6) return;
+                if (!moved) {
+                    moved = true;
+                    viewport.classList.add('is-dragging');
+                }
+                const target = Math.min(projectsST.end, Math.max(projectsST.start, drag.scroll - dx * 1.4));
+                lenis.scrollTo(target, { immediate: true });
+            }, { passive: true });
+            window.addEventListener('pointerup', () => {
+                drag = null;
+                viewport.classList.remove('is-dragging');
+            });
+            viewport.addEventListener('click', (e) => {
+                if (moved) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    moved = false;
+                }
+            }, true);
+        }
+    }
+
+
+    // ---- Sound switch ----------------------------------------------------
+    const soundToggle = document.getElementById('soundToggle');
+    function setSound(on) {
+        soundOn = on;
+        if (soundToggle) soundToggle.checked = on;
+        try { localStorage.setItem('bp-sound', on ? '1' : '0'); } catch (err) { /* storage blocked */ }
+        if (on) sfx('open');
+        toast(on ? 'Sounds on' : 'Sounds off');
+    }
+    if (soundToggle) {
+        soundToggle.checked = soundOn;
+        soundToggle.addEventListener('change', () => setSound(soundToggle.checked));
+    }
+    document.addEventListener('click', (e) => { if (e.target.closest('a, button, .theme-swatch, .cta-band')) sfx('click'); });
+    document.addEventListener('pointerover', (e) => { if (e.target.closest('.nav-link, .rail a, .palette-item')) sfx('tick'); }, { passive: true });
+
+    // ---- Booking and CV links -------------------------------------------
+    function initLinks() {
+        if (BOOKING_URL) {
+            document.querySelectorAll('[data-booking]').forEach((a) => { a.href = BOOKING_URL; a.hidden = false; });
+        }
+        document.querySelectorAll('[data-cv]').forEach((a) => a.addEventListener('click', () => track('cv_download')));
+    }
+
+    // ---- AI project brief ------------------------------------------------
+    function initBrief() {
+        const section = document.getElementById('brief');
+        const form = document.getElementById('briefForm');
+        if (!section || !form) return;
+        const statusEl = document.getElementById('briefStatus');
+        const out = document.getElementById('briefOut');
+        const submit = document.getElementById('briefSubmit');
+        let current = null;
+
+        fetch('/api/brief', { headers: { Accept: 'application/json' } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (!d || !d.ok) return;
+                section.hidden = false;
+                if (hasGsap) ScrollTrigger.refresh();
+            })
+            .catch(() => {});
+
+        const COLS = [['users', 'Who uses it'], ['screens', 'Main screens'], ['features', 'First version'], ['stack', 'Suggested stack']];
+        function asText(b) {
+            const lines = [`Project: ${b.title}`, '', b.summary, ''];
+            COLS.forEach(([k, label]) => { if (b[k].length) lines.push(`${label}:`, ...b[k].map((x) => `- ${x}`), ''); });
+            if (b.questions.length) lines.push('Questions to answer:', ...b.questions.map((x) => `- ${x}`));
+            return lines.join('\n').trim();
+        }
+        function render(b) {
+            document.getElementById('briefTitle').textContent = b.title;
+            document.getElementById('briefSummary').textContent = b.summary;
+            const cols = document.getElementById('briefCols');
+            cols.replaceChildren();
+            [...COLS, ['questions', 'Questions I would ask']].forEach(([k, label]) => {
+                if (!b[k].length) return;
+                const div = document.createElement('div');
+                const h = document.createElement('h4');
+                h.textContent = label;
+                const ul = document.createElement('ul');
+                ul.className = 'tick-list';
+                b[k].forEach((x) => { const li = document.createElement('li'); li.textContent = x; ul.append(li); });
+                div.append(h, ul);
+                cols.append(div);
+            });
+            out.hidden = false;
+            if (hasGsap && !reduceMotion) {
+                gsap.fromTo(out, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' });
+                gsap.fromTo(cols.querySelectorAll('li'), { opacity: 0, x: -12 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.03, delay: 0.2, ease: 'power2.out' });
+            }
+            if (hasGsap) ScrollTrigger.refresh();
+            out.focus({ preventScroll: true });
+            scrollToTarget(out);
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const idea = form.elements.idea.value.trim();
+            if (idea.length < 20) {
+                statusEl.textContent = 'Describe your idea in a sentence or two.';
+                statusEl.className = 'form-status is-error';
+                form.elements.idea.focus();
+                return;
+            }
+            submit.disabled = true;
+            submit.textContent = 'Drafting…';
+            statusEl.className = 'form-status';
+            statusEl.innerHTML = '<span class="brief-loading" aria-label="Working"><i></i><i></i><i></i></span>';
+            try {
+                const res = await fetch('/api/brief', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ idea, type: form.elements.type.value }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.brief) throw new Error(data.error || 'The brief helper is offline right now.');
+                current = data.brief;
+                statusEl.textContent = '';
+                render(current);
+                track('brief_made', { type: form.elements.type.value });
+            } catch (err) {
+                statusEl.textContent = `${err.message} You can still use the contact form below.`;
+                statusEl.className = 'form-status is-error';
+            } finally {
+                submit.disabled = false;
+                submit.textContent = 'Draft my brief';
+            }
+        });
+
+        document.getElementById('briefUse').addEventListener('click', () => {
+            if (!current) return;
+            const contact = document.getElementById('contactForm');
+            contact.elements.message.value = asText(current);
+            const type = form.elements.type.value;
+            [...contact.elements.type.options].forEach((o) => { o.selected = o.value === type || o.text === type; });
+            scrollToTarget(document.getElementById('contact'));
+            setTimeout(() => contact.elements.name.focus({ preventScroll: true }), 1200);
+            toast('Brief added to the contact form');
+        });
+        document.getElementById('briefCopy').addEventListener('click', () => {
+            if (current) navigator.clipboard?.writeText(asText(current)).then(() => toast('Brief copied'));
+        });
+    }
+
+    // ---- GitHub activity (public events, last ~13 weeks; no repo names shown) ----
+    async function initGitHub() {
+        const wrap = document.getElementById('ghActivity');
+        if (!wrap) return;
+        const USER = 'Bharath09022002';
+        let data = null;
+        try { data = JSON.parse(sessionStorage.getItem('bp-gh') || 'null'); } catch (err) { /* storage blocked */ }
+        if (!data || Date.now() - data.at > 3600e3) {
+            try {
+                const [userRes, ...pages] = await Promise.all([
+                    fetch(`https://api.github.com/users/${USER}`),
+                    ...[1, 2, 3].map((p) => fetch(`https://api.github.com/users/${USER}/events/public?per_page=100&page=${p}`)),
+                ]);
+                if (!userRes.ok) return;
+                const user = await userRes.json();
+                const events = (await Promise.all(pages.map((r) => (r.ok ? r.json() : [])))).flat();
+                const days = {};
+                events.forEach((ev) => {
+                    const day = ev.created_at?.slice(0, 10);
+                    if (!day) return;
+                    const n = ev.type === 'PushEvent' ? (ev.payload?.size || 1) : 1;
+                    days[day] = (days[day] || 0) + n;
+                });
+                data = { at: Date.now(), repos: user.public_repos, days, last: events[0]?.created_at || null };
+                try { sessionStorage.setItem('bp-gh', JSON.stringify(data)); } catch (err) { /* storage blocked */ }
+            } catch (err) { return; }
+        }
+        const grid = document.getElementById('ghGrid');
+        const today = new Date();
+        const start = new Date(today);
+        start.setDate(today.getDate() - (7 * 13 - 1) - today.getDay());
+        let active = 0;
+        let total = 0;
+        for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
+            const key = d.toISOString().slice(0, 10);
+            const n = data.days[key] || 0;
+            if (n) active++;
+            total += n;
+            const cell = document.createElement('i');
+            cell.dataset.l = n === 0 ? 0 : n < 3 ? 1 : n < 8 ? 2 : 3;
+            cell.title = `${key}: ${n} contribution${n === 1 ? '' : 's'}`;
+            grid.append(cell);
+        }
+        const ago = data.last ? Math.max(0, Math.round((Date.now() - new Date(data.last)) / 864e5)) : null;
+        // Client work is private, so public activity can look thin: show the grid only when it's busy
+        const busy = total >= 30 && active >= 12;
+        grid.hidden = !busy;
+        document.getElementById('ghStats').textContent =
+            `${data.repos} public repos` + (busy ? ` · ${total} public events on ${active} days` : '') + (ago !== null ? ` · last active ${ago === 0 ? 'today' : `${ago} day${ago === 1 ? '' : 's'} ago`}` : '');
+        wrap.hidden = false;
+    }
+
+    // ---- Terminal ----------------------------------------------------------
+    let openTerminal = () => {};
+    function initTerminal() {
+        const term = document.getElementById('term');
+        if (!term) return;
+        const log = document.getElementById('termLog');
+        const form = document.getElementById('termForm');
+        const input = document.getElementById('termInput');
+        const history = [];
+        let hIndex = 0;
+        let lastFocus = null;
+        const SECTIONS = ['home', 'about', 'services', 'experience', 'skills', 'projects', 'process', 'brief', 'contact'];
+
+        function line(text, cls = 't-out') {
+            const p = document.createElement('p');
+            p.className = cls;
+            p.textContent = text;
+            log.append(p);
+            log.scrollTop = log.scrollHeight;
+            return p;
+        }
+        function linkLine(label, href) {
+            const p = line('', 't-out');
+            const a = document.createElement('a');
+            a.href = href;
+            a.textContent = label;
+            if (/^https?:/.test(href)) { a.target = '_blank'; a.rel = 'noopener'; }
+            p.append(a);
+        }
+        const goTo = (id) => { setOpen(false); scrollToTarget(id === 'home' ? 0 : document.getElementById(id)); };
+
+        const COMMANDS = {
+            help: () => line([
+                'about        who Bharath is',
+                'skills       what he works with',
+                'projects     selected work',
+                'experience   work and study',
+                'contact      how to reach him',
+                'hire         jump to the contact form',
+                'brief        plan your project with AI',
+                'ask <q>      ask the AI assistant',
+                'cv           download the CV (PDF)',
+                'goto <name>  scroll to a section (ls lists them)',
+                'theme <name> indigo, ocean, ember, forest, paper',
+                'style <name> flat, glass, neu',
+                'sound on|off interface sounds',
+                'github, linkedin, whatsapp, email',
+                'clear, exit',
+            ].join('\n')),
+            about: () => line('Bharath Parthipan. Full-stack (MERN) and Flutter developer in Tiruppur, India.\nFreelancer since 2026, moving into AI engineering. Available for freelance work.'),
+            whoami: () => line('visitor. Bharath would like to know who you are: type "hire".'),
+            skills: () => line('frontend  React, JavaScript, Tailwind CSS, HTML and CSS\nbackend   Node.js, Express, MongoDB, Socket.IO\nmobile    Flutter, Dart, Riverpod, Firebase\nlearning  LLM APIs, RAG, AI agents, Python'),
+            projects: () => {
+                line('01 Field-service technician app   Flutter, Socket.IO, Firebase\n02 Scroll-driven T-shirt page      Next.js, React, Tailwind\n03 College library system         Node, Express, MongoDB\n04 Canteen payment system          Node, Express, MongoDB');
+                linkLine('Read the field-service case study', '/case-study/field-service');
+                linkLine('Read the T-shirt page case study', '/case-study/tshirt');
+            },
+            experience: () => line('Aug 2026 to now  Freelance full-stack and Flutter developer\nMCA             RVS College of Arts and Science\nBCA             RVS College of Arts and Science'),
+            contact: () => { line(`email     ${EMAIL}\nphone     +91 98941 69716`); linkLine('WhatsApp', 'https://wa.me/919894169716'); },
+            hire: () => { line('Opening the contact form…', 't-acc'); goTo('contact'); },
+            brief: () => {
+                if (document.getElementById('brief').hidden) return line('The brief helper is offline here. Try "hire".', 't-err');
+                goTo('brief');
+            },
+            cv: () => { line('Downloading the CV…', 't-acc'); location.href = CV_URL; },
+            ls: () => line(SECTIONS.join('  ')),
+            goto: (arg) => {
+                const id = arg ? SECTIONS.find((s) => s.startsWith(arg.toLowerCase())) : null;
+                if (!id) return line(`Unknown section. Try: ${SECTIONS.join(', ')}`, 't-err');
+                goTo(id);
+            },
+            theme: (arg) => {
+                const key = Object.keys(THEMES).find((k) => k === (arg || '').toLowerCase());
+                if (!key) return line(`Themes: ${Object.keys(THEMES).join(', ')}`, 't-err');
+                changeTheme(() => { themeState = { key, accent: null }; }, innerWidth / 2, innerHeight / 2);
+                line(`Theme set to ${THEMES[key].name}.`, 't-acc');
+            },
+            style: (arg) => {
+                const v = (arg || '').toLowerCase().replace('neumorphism', 'neu');
+                if (!['flat', 'glass', 'neu'].includes(v)) return line('Styles: flat, glass, neu', 't-err');
+                changeTheme(() => setSurface(v), innerWidth / 2, innerHeight / 2);
+                line(`Card style set to ${v}.`, 't-acc');
+            },
+            sound: (arg) => {
+                if (!['on', 'off'].includes(arg)) return line('Use: sound on, or sound off', 't-err');
+                setSound(arg === 'on');
+                line(`Sounds ${arg}.`, 't-acc');
+            },
+            ask: (arg) => {
+                if (!arg) return line('Use: ask <your question>', 't-err');
+                setOpen(false);
+                if (!askAI(arg)) { setOpen(true); line('The AI assistant is offline here.', 't-err'); }
+            },
+            github: () => window.open('https://github.com/Bharath09022002', '_blank', 'noopener'),
+            linkedin: () => window.open('https://in.linkedin.com/in/bharathparthipan', '_blank', 'noopener'),
+            whatsapp: () => window.open('https://wa.me/919894169716', '_blank', 'noopener'),
+            email: () => navigator.clipboard?.writeText(EMAIL).then(() => line('Email copied to the clipboard.', 't-acc')),
+            date: () => line(new Date().toString()),
+            sudo: () => line('Permission denied. Try "hire" instead.', 't-err'),
+            clear: () => log.replaceChildren(),
+            exit: () => setOpen(false),
+        };
+
+        function run(raw) {
+            const text = raw.trim();
+            if (!text) return;
+            line(text, 't-cmd');
+            history.push(text);
+            hIndex = history.length;
+            const [cmd, ...rest] = text.split(/\s+/);
+            const fn = COMMANDS[cmd.toLowerCase()];
+            if (fn) fn(rest.join(' '));
+            else line(`command not found: ${cmd}. Type "help".`, 't-err');
+            track('terminal_command', { cmd: fn ? cmd.toLowerCase() : 'unknown' });
+        }
+
+        function setOpen(next) {
+            if (next === !term.hidden) return;
+            if (next) {
+                lastFocus = document.activeElement;
+                if (menuOpen) setMenu(false);
+                term.hidden = false;
+                if (lenis) lenis.stop();
+                sfx('open');
+                if (!log.childElementCount) line('Welcome to bharath@portfolio. Type "help" to see what you can do.', 't-acc');
+                if (hasGsap && !reduceMotion) gsap.fromTo('.term-box', { opacity: 0, y: -16, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: 'power3.out' });
+                input.focus({ preventScroll: true });
+            } else {
+                term.hidden = true;
+                if (lenis) lenis.start();
+                lastFocus?.focus?.({ preventScroll: true });
+            }
+        }
+        openTerminal = () => setOpen(true);
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const v = input.value;
+            input.value = '';
+            run(v);
+        });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowUp') { e.preventDefault(); hIndex = Math.max(0, hIndex - 1); input.value = history[hIndex] || ''; }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); hIndex = Math.min(history.length, hIndex + 1); input.value = history[hIndex] || ''; }
+            else if (e.key === 'Tab') {
+                e.preventDefault();
+                const match = Object.keys(COMMANDS).filter((c) => c.startsWith(input.value.toLowerCase()));
+                if (match.length === 1) input.value = `${match[0]} `;
+                else if (match.length > 1) line(match.join('  '));
+            }
+        });
+        document.getElementById('termClose').addEventListener('click', () => setOpen(false));
+        term.addEventListener('click', (e) => { if (e.target === term) setOpen(false); });
+        document.addEventListener('keydown', (e) => {
+            const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+            if (e.key === '`' && !typing && term.hidden) { e.preventDefault(); setOpen(true); }
+            else if (e.key === 'Escape' && !term.hidden) setOpen(false);
+        });
+    }
+
+    // ---- Phone mockup: pause its CSS loops while off screen -----------------
+    function initPhone() {
+        const screen = document.querySelector('.phone-screen');
+        if (screen) whenVisible(screen, (on) => screen.classList.toggle('is-paused', !on));
+    }
+
+    // ---- Offline support (deployed site only, so local edits never go stale) ----
+    if ('serviceWorker' in navigator && !isLocal) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+    }
+
     if (hasGsap) ScrollTrigger.config({ ignoreMobileResize: true });
+    initLinks();
     initPalette();
+    initTerminal();
+    initBrief();
+    initGitHub();
+    initPhone();
     initMarquee();
     initMotion();
+    initExtras();
     initCursor();
     initScene();
     initChat();

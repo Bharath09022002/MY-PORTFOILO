@@ -19,6 +19,7 @@ if (existsSync(path.join(root, '.env'))) {
 const API = {
     '/api/chat': (await import('./api/chat.js')).default,
     '/api/contact': (await import('./api/contact.js')).default,
+    '/api/brief': (await import('./api/brief.js')).default,
 };
 const PORT = Number(process.env.PORT) || 5517;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -26,7 +27,7 @@ const TYPES = {
     '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
     '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.pdf': 'application/pdf',
-    '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8',
+    '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
 };
 
 function withHelpers(res) {

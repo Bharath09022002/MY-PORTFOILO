@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Case study: scroll-driven T-shirt product page | Bharath Parthipan</title>
+    <meta name="description" content="How Bharath Parthipan built ÉLEV, a Next.js product page where scrolling plays a 240-frame T-shirt animation on a canvas.">
+    <meta name="author" content="Bharath Parthipan">
+    <meta name="theme-color" content="#17163F">
+    <link rel="canonical" href="https://bharathparthipan.vercel.app/case-study/tshirt">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://bharathparthipan.vercel.app/case-study/tshirt">
+    <meta property="og:title" content="Case study: scroll-driven T-shirt product page">
+    <meta property="og:description" content="240 frames on a canvas, synced to scroll, with colours that follow along. Next.js, React, Tailwind.">
+    <meta property="og:image" content="https://bharathparthipan.vercel.app/public/og-card.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317163F'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='800' font-size='28' text-anchor='middle' fill='%23E8AE3A'%3EBP%3C/text%3E%3C/svg%3E">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+    <script>
+        (function (root) {
+            root.classList.add('js');
+            try {
+                var saved = JSON.parse(localStorage.getItem('bp-theme-vars') || 'null');
+                if (saved) for (var k in saved) root.style.setProperty(k, saved[k]);
+            } catch (e) {}
+            if (!/[?&]motion=1\b/.test(location.search) && window.matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('reduce-motion');
+        })(document.documentElement);
+    </script>
+    <style>
+        .cs-nav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem var(--gutter); background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+        .cs-back { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; color: var(--muted); transition: color 0.2s ease; }
+        .cs-back:hover { color: var(--text); }
+        .cs-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; transform-origin: 0 50%; transform: scaleX(0); background: var(--accent); }
+
+        .cs-hero { padding: clamp(4rem, 12vh, 7rem) 0 clamp(2.5rem, 6vh, 4rem); }
+        .cs-kicker { display: inline-flex; gap: 0.6rem; flex-wrap: wrap; font-size: var(--step--1); color: var(--muted); }
+        .cs-kicker span { padding: 0.25rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; }
+        .cs-title { margin-top: 1.25rem; font-size: clamp(2.4rem, 7vw, 5.2rem); line-height: 1.02; letter-spacing: -0.035em; max-width: 16ch; }
+        .cs-title em { font-style: normal; color: var(--accent); }
+        .cs-lede { margin-top: 1.5rem; max-width: 60ch; font-size: var(--step-1); color: var(--muted); }
+
+        .cs-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-top: 3rem; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--line); }
+        .cs-facts div { padding: 1.1rem 1.25rem; background: var(--bg); }
+        .cs-facts dt { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+        .cs-facts dd { margin-top: 0.35rem; font-weight: 600; }
+
+        .cs-body { display: grid; grid-template-columns: 220px 1fr; gap: clamp(2rem, 6vw, 5rem); padding-bottom: 6rem; }
+        .cs-body > div { min-width: 0; }
+        .cs-toc { position: sticky; top: 6rem; align-self: start; display: grid; gap: 0.15rem; font-size: var(--step--1); }
+        .cs-toc a { padding: 0.35rem 0 0.35rem 0.9rem; border-left: 2px solid var(--line); color: var(--muted); transition: color 0.2s ease, border-color 0.2s ease; }
+        .cs-toc a:hover, .cs-toc a.is-active { color: var(--text); border-color: var(--accent); }
+
+        .cs-section { padding: 2.5rem 0; border-top: 1px solid var(--line); scroll-margin-top: 5rem; }
+        .cs-section:first-child { border-top: 0; padding-top: 0; }
+        .cs-section h2 { font-size: var(--step-4); }
+        .cs-section h3 { font-size: var(--step-1); margin-top: 1.75rem; }
+        .cs-section p, .cs-section li { max-width: 68ch; color: color-mix(in srgb, var(--text) 86%, var(--muted)); }
+        .cs-section p + p { margin-top: 1rem; }
+        .cs-section > p:first-of-type { margin-top: 1rem; }
+        .cs-list { display: grid; gap: 0.6rem; margin-top: 1rem; }
+        .cs-list li { position: relative; padding-left: 1.4rem; }
+        .cs-list li::before { content: ""; position: absolute; left: 0; top: 0.7em; width: 0.55rem; height: 2px; background: var(--accent); }
+        .cs-section code { font-size: 0.9em; padding: 0.1rem 0.35rem; border-radius: 6px; background: var(--surface); }
+
+        .cs-figure { margin-top: 1.75rem; padding: clamp(1rem, 3vw, 1.75rem); border: 1px solid var(--line); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface) 55%, transparent); }
+        .cs-figure svg { width: 100%; height: auto; display: block; }
+        .cs-figure figcaption { margin-top: 0.9rem; font-size: var(--step--1); color: var(--muted); }
+        .arch-box { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+        .arch-box.is-app { stroke: var(--accent); }
+        .arch-title { fill: var(--text); font: 700 15px var(--font-display); }
+        .arch-sub { fill: var(--muted); font: 500 12px var(--font-body); }
+        .arch-line { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+        .arch-live { stroke: var(--accent); stroke-width: 2; fill: none; stroke-dasharray: 6 6; }
+        .arch-label { fill: var(--muted); font: 600 11px var(--font-body); letter-spacing: 0.04em; }
+        html.js:not(.reduce-motion) .arch-live { animation: arch-flow 1.2s linear infinite; }
+        @keyframes arch-flow { to { stroke-dashoffset: -12; } }
+
+        .cs-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+        .cs-card { padding: 1.4rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--card); }
+        .cs-card h3 { margin-top: 0; }
+        .cs-card p { margin-top: 0.6rem; font-size: 0.95rem; }
+        .cs-num { display: block; font-family: var(--font-display); font-size: var(--step-3); font-weight: 800; color: var(--accent); line-height: 1; }
+
+        .cs-shot { margin-top: 2.5rem; padding: 0; overflow: hidden; }
+        .cs-shot img { width: 100%; height: auto; display: block; }
+        .cs-shot figcaption { padding: 0 1.25rem 1rem; }
+        .cs-cta { margin-top: 1rem; padding: clamp(1.75rem, 5vw, 3rem); border-radius: var(--radius-lg); background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); }
+        .cs-cta h2 { font-size: var(--step-4); }
+        .cs-cta p { margin-top: 0.75rem; color: var(--muted); }
+        .cs-cta .hero-actions { margin-top: 1.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+
+        .js:not(.reduce-motion) .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out); }
+        .js:not(.reduce-motion) .reveal.is-in { opacity: 1; transform: none; }
+
+        @media (max-width: 900px) {
+            .cs-body { grid-template-columns: 1fr; }
+            .cs-toc { display: none; }
+            .cs-facts { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 640px) {
+            .cs-figure { overflow-x: auto; overscroll-behavior-x: contain; }
+            .cs-figure svg { min-width: 640px; }
+            .cs-figure figcaption::after { content: " Swipe the diagram sideways to see all of it."; }
+        }
+    </style>
+</head>
+
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="cs-progress" id="csProgress" aria-hidden="true"></div>
+
+    <header class="cs-nav">
+        <a class="cs-back" href="/#projects">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            Back to the portfolio
+        </a>
+        <a href="/#contact" class="nav-cta">Hire me</a>
+    </header>
+
+    <main id="main">
+        <div class="wrap">
+            <section class="cs-hero">
+                <p class="cs-kicker"><span>Case study</span><span>Personal project</span><span>Live</span></p>
+                <h1 class="cs-title">A product page that <em>turns the shirt</em> as you scroll.</h1>
+                <p class="cs-lede">ÉLEV is a landing page for a premium cotton T-shirt. Instead of a static photo, scrolling plays a 240-frame animation of the shirt on a canvas, while the whole page fades from black to white. Built with Next.js, React and Tailwind CSS.</p>
+                <dl class="cs-facts">
+                    <div><dt>Role</dt><dd>Design and build</dd></div>
+                    <div><dt>Type</dt><dd>Product landing page</dd></div>
+                    <div><dt>Stack</dt><dd>Next.js 14, React 18, Tailwind</dd></div>
+                    <div><dt>Frames</dt><dd>240 JPGs on a canvas</dd></div>
+                </dl>
+                <div class="hero-actions" style="margin-top:2rem">
+                    <a href="https://t-shirt-5i8l.onrender.com/" class="btn btn-solid" target="_blank" rel="noopener">Open the live site</a>
+                    <a href="https://github.com/Bharath09022002/T-shirt" class="btn btn-line" target="_blank" rel="noopener">Read the code</a>
+                </div>
+                <figure class="cs-figure cs-shot">
+                    <picture>
+                        <source srcset="/public/tshirt.webp" type="image/webp">
+                        <img src="/public/tshirt.png" width="1600" height="723" alt="The ÉLEV hero: a black T-shirt on the right, the headline Premium Cotton Tee on the left" loading="lazy" decoding="async">
+                    </picture>
+                    <figcaption>The first screen. Everything here changes colour as the visitor scrolls.</figcaption>
+                </figure>
+            </section>
+
+            <div class="cs-body">
+                <nav class="cs-toc" aria-label="On this page">
+                    <a href="#idea">The idea</a>
+                    <a href="#how">How it works</a>
+                    <a href="#frames">Drawing the frames</a>
+                    <a href="#colour">Colour that follows scroll</a>
+                    <a href="#layout">Layout and loading</a>
+                    <a href="#next">What I'd change</a>
+                </nav>
+
+                <div>
+                    <section class="cs-section reveal" id="idea">
+                        <h2>The idea</h2>
+                        <p>Apple-style product pages make you feel the product before you read about it. I wanted the same effect for something simple, a cotton T-shirt, using only web technology and no 3D engine.</p>
+                        <p>The trick is a flip-book: a short video of the shirt turning, cut into 240 still frames. Scroll position picks the frame, so the visitor controls the motion with their scroll wheel or thumb.</p>
+                    </section>
+
+                    <section class="cs-section reveal" id="how">
+                        <h2>How it works</h2>
+                        <p>The hero is a container 5 screens tall (<code>500vh</code>) with a sticky full-screen panel inside it. While the visitor scrolls through those 5 screens, the panel stays put and the scroll progress, from 0 to 1, drives everything in it.</p>
+                        <figure class="cs-figure">
+                            <svg viewBox="0 0 760 250" role="img" aria-labelledby="flowTitle flowDesc">
+                                <title id="flowTitle">Scroll to frame pipeline</title>
+                                <desc id="flowDesc">Scroll position becomes progress from 0 to 1, which picks one of 240 frames and sets the page colours, and the frame is drawn to a canvas.</desc>
+                                <rect class="arch-box" x="10" y="85" width="150" height="80" rx="14"/>
+                                <text class="arch-title" x="28" y="118">Scroll</text>
+                                <text class="arch-sub" x="28" y="140">500vh container</text>
+                                <path class="arch-live" d="M160 125 H220"/>
+                                <rect class="arch-box is-app" x="220" y="85" width="170" height="80" rx="14"/>
+                                <text class="arch-title" x="238" y="118">Progress 0 to 1</text>
+                                <text class="arch-sub" x="238" y="140">from getBoundingClientRect</text>
+                                <path class="arch-line" d="M390 110 H450 V55 H480"/>
+                                <path class="arch-line" d="M390 140 H450 V195 H480"/>
+                                <rect class="arch-box" x="480" y="20" width="260" height="70" rx="14"/>
+                                <text class="arch-title" x="498" y="50">Frame index</text>
+                                <text class="arch-sub" x="498" y="72">floor(progress x 239), drawn on canvas</text>
+                                <rect class="arch-box" x="480" y="160" width="260" height="70" rx="14"/>
+                                <text class="arch-title" x="498" y="190">Page colours</text>
+                                <text class="arch-sub" x="498" y="212">black to white, text the reverse</text>
+                            </svg>
+                            <figcaption>One number, scroll progress, drives both the animation and the colour of the page.</figcaption>
+                        </figure>
+                    </section>
+
+                    <section class="cs-section reveal" id="frames">
+                        <h2>Drawing the frames</h2>
+                        <ul class="cs-list">
+                            <li>All 240 frames are preloaded as <code>Image</code> objects, so scrolling never waits for the network once the page is ready.</li>
+                            <li>A new frame is drawn only when the frame index actually changes, inside <code>requestAnimationFrame</code>, so fast scrolling doesn't queue up redundant draws.</li>
+                            <li>The canvas is scaled by the device pixel ratio, so the shirt stays sharp on phone and retina screens.</li>
+                            <li>A radial spotlight and a soft blurred floor shadow are painted under each frame, so the shirt seems to float.</li>
+                        </ul>
+                    </section>
+
+                    <section class="cs-section reveal" id="colour">
+                        <h2>Colour that follows scroll</h2>
+                        <p>The same progress value fades the background from black to white and the text from white to black, so the page moves from a dramatic night look to a clean daylight look as the shirt turns. Button fills, borders and the spotlight strength follow the same value, so nothing jumps.</p>
+                    </section>
+
+                    <section class="cs-section reveal" id="layout">
+                        <h2>Layout and loading</h2>
+                        <div class="cs-cards">
+                            <article class="cs-card">
+                                <h3>Desktop and phone</h3>
+                                <p>Desktop splits the screen 35/65, text left and shirt right. Phones stack it, 45% text on top and 55% shirt below, with the shirt drawn larger so it fills the space.</p>
+                            </article>
+                            <article class="cs-card">
+                                <h3>Loading screen</h3>
+                                <p>A black loader with a thin bar and a percentage that counts the frames as they arrive, then the canvas fades in.</p>
+                            </article>
+                            <article class="cs-card">
+                                <h3>The rest of the page</h3>
+                                <p>Feature, fabric-quality, collar-style and buy sections, each revealed with an IntersectionObserver as it scrolls into view.</p>
+                            </article>
+                        </div>
+                    </section>
+
+                    <section class="cs-section reveal" id="next">
+                        <h2>What I'd change next time</h2>
+                        <ul class="cs-list">
+                            <li><strong>Keep scroll values out of React state.</strong> Progress and colours are set with <code>useState</code> on every scroll event, which re-renders the hero each time. Refs plus CSS variables would update the same styles with no re-render.</li>
+                            <li><strong>Show the first frames sooner.</strong> The page waits for all 240 JPGs. Loading the first 20, then streaming the rest in WebP or AVIF, would cut the wait on mobile data.</li>
+                            <li><strong>Resize the canvas only when the window resizes.</strong> Setting the canvas size on every draw clears and reallocates it; doing it once per resize is cheaper.</li>
+                            <li><strong>Pre-render the shadow.</strong> The blurred floor shadow is redrawn with a canvas filter on every frame; drawing it once to an offscreen canvas would save work on slower phones.</li>
+                        </ul>
+                    </section>
+
+                    <section class="cs-cta reveal">
+                        <h2>Want a product page people remember?</h2>
+                        <p>Scroll-driven storytelling, fast loading and clean responsive layouts. Tell me about your product.</p>
+                        <div class="hero-actions">
+                            <a href="/#contact" class="btn btn-solid">Get in touch</a>
+                            <a href="https://wa.me/919894169716?text=Hi%20Bharath%2C%20I%20read%20your%20T-shirt%20page%20case%20study." class="btn btn-line" target="_blank" rel="noopener">WhatsApp me</a>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="wrap footer-inner">
+            <p>Designed and built by Bharath Parthipan, <span id="year">2026</span>.</p>
+            <a href="/" class="footer-top">Back to the portfolio</a>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            document.getElementById('year').textContent = new Date().getFullYear();
+            var bar = document.getElementById('csProgress');
+            function onScroll() {
+                var max = document.documentElement.scrollHeight - innerHeight;
+                bar.style.transform = 'scaleX(' + (max > 0 ? scrollY / max : 0) + ')';
+            }
+            addEventListener('scroll', onScroll, { passive: true });
+            onScroll();
+
+            var links = [].slice.call(document.querySelectorAll('.cs-toc a'));
+            if (!('IntersectionObserver' in window)) {
+                [].forEach.call(document.querySelectorAll('.reveal'), function (el) { el.classList.add('is-in'); });
+                return;
+            }
+            var reveal = new IntersectionObserver(function (entries) {
+                entries.forEach(function (e) {
+                    if (e.isIntersecting) { e.target.classList.add('is-in'); reveal.unobserve(e.target); }
+                });
+            }, { rootMargin: '0px 0px -10% 0px' });
+            [].forEach.call(document.querySelectorAll('.reveal'), function (el) { reveal.observe(el); });
+
+            var spy = new IntersectionObserver(function (entries) {
+                entries.forEach(function (e) {
+                    if (!e.isIntersecting) return;
+                    links.forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('href') === '#' + e.target.id); });
+                });
+            }, { rootMargin: '-40% 0px -55% 0px' });
+            links.forEach(function (a) { var t = document.querySelector(a.getAttribute('href')); if (t) spy.observe(t); });
+        })();
+    </script>
+</body>
+
+</html>
