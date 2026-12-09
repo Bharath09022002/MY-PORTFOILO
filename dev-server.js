@@ -1,4 +1,5 @@
-// Local preview: serves the site and /api/chat on http://localhost:5517
+// Local preview: serves the site, /api/chat and /api/contact on http://localhost:5517
+// Mirrors Vercel's cleanUrls (/case-study/field-service -> .html) and 404.html.
 // Usage: npm run dev   (reads GEMINI_API_KEY from .env)
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -15,13 +16,17 @@ if (existsSync(path.join(root, '.env'))) {
     }
 }
 
-const { default: chat } = await import('./api/chat.js');
+const API = {
+    '/api/chat': (await import('./api/chat.js')).default,
+    '/api/contact': (await import('./api/contact.js')).default,
+};
 const PORT = Number(process.env.PORT) || 5517;
 const HOST = process.env.HOST || '0.0.0.0';
 const TYPES = {
     '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
     '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.pdf': 'application/pdf',
+    '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8',
 };
 
 function withHelpers(res) {
@@ -32,25 +37,31 @@ function withHelpers(res) {
 
 http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname === '/api/chat') {
+    const api = API[url.pathname];
+    if (api) {
         let raw = '';
         for await (const chunk of req) {
             raw += chunk;
             if (raw.length > 20000) return withHelpers(res).status(413).json({ error: 'Too long.' });
         }
         try { req.body = raw ? JSON.parse(raw) : {}; } catch { req.body = {}; }
-        return chat(req, withHelpers(res));
+        return api(req, withHelpers(res));
     }
     let file = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
     if (!file.startsWith(root) || /[\\/](\.env|api|node_modules|\.git)([\\/]|$)/.test(file.slice(root.length))) {
         res.statusCode = 404; return res.end('Not found');
     }
     if (url.pathname.endsWith('/')) file = path.join(file, 'index.html');
+    else if (!path.extname(file)) file += '.html';
     try {
         const data = await readFile(file);
         res.setHeader('Content-Type', TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
         res.end(data);
     } catch {
-        res.statusCode = 404; res.end('Not found');
+        res.statusCode = 404;
+        try {
+            res.setHeader('Content-Type', TYPES['.html']);
+            res.end(await readFile(path.join(root, '404.html')));
+        } catch { res.end('Not found'); }
     }
 }).listen(PORT, HOST, () => console.log(`Portfolio on http://localhost:${PORT}`));

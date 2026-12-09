@@ -932,3 +932,64 @@ html { -webkit-tap-highlight-color: transparent; }
     }
 }
 .reduce-motion .chat-typing i { animation: none; opacity: 0.6; }
+
+/* =========================================================
+   Next-level additions: quick navigation, chat sources, toast
+   ========================================================= */
+.chat-dock.is-unavailable { display: none; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+.chat-sources { align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: -0.25rem; font-size: 0.75rem; color: var(--muted); }
+.chat-sources a {
+    padding: 0.15rem 0.55rem; border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--text);
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+.chat-sources a:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+kbd {
+    display: inline-grid; place-items: center; min-width: 1.5em; padding: 0.05rem 0.35rem;
+    border-radius: 6px; border: 1px solid var(--line); border-bottom-width: 2px;
+    font: 600 0.72rem/1.4 var(--font-body); color: var(--muted); background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.nav-k { display: inline-flex; gap: 0.2rem; margin: 0 -1rem; padding: 0.3rem; border-radius: 10px; transition: background 0.2s ease; }
+.nav-k:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.nav-k:hover kbd { color: var(--text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+@media (max-width: 900px) { .nav-k { display: none; } }
+
+.palette {
+    position: fixed; inset: 0; z-index: 120;
+    display: flex; justify-content: center; align-items: flex-start;
+    padding: clamp(4rem, 14vh, 9rem) 1rem 1rem;
+    background: color-mix(in srgb, var(--shadow) 55%, transparent);
+}
+.palette[hidden] { display: none; }
+.palette-box {
+    width: min(560px, 100%); max-height: min(70vh, 520px);
+    display: flex; flex-direction: column; overflow: hidden;
+    border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line);
+    box-shadow: 0 30px 80px -20px color-mix(in srgb, var(--shadow) 90%, transparent);
+}
+.palette-input {
+    width: 100%; padding: 1.1rem 1.25rem; border: 0; border-bottom: 1px solid var(--line);
+    background: transparent; color: var(--text); font: inherit; font-size: var(--step-1);
+}
+.palette-input:focus { outline: none; }
+.palette-input::placeholder { color: var(--muted); }
+.palette-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem; }
+.palette-group { padding: 0.75rem 0.75rem 0.3rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.palette-item { padding: 0.65rem 0.75rem; border-radius: 10px; cursor: pointer; }
+.palette-item[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+.palette-empty { padding: 1.25rem 0.75rem; color: var(--muted); }
+.palette-hint { display: flex; align-items: center; gap: 0.35rem; padding: 0.7rem 1rem; border-top: 1px solid var(--line); font-size: 0.75rem; color: var(--muted); }
+.palette-hint kbd + kbd { margin-left: -0.15rem; }
+
+.toast {
+    position: fixed; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); z-index: 130;
+    padding: 0.6rem 1rem; border-radius: 999px;
+    background: var(--text); color: var(--bg); font-weight: 600; font-size: 0.9rem;
+    transform: translate(-50%, 150%); opacity: 0; pointer-events: none;
+    transition: transform 0.45s var(--ease-out), opacity 0.3s ease;
+}
+.toast.is-on { transform: translate(-50%, 0); opacity: 1; }
+.reduce-motion .toast { transition: none; }

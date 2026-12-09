@@ -8,14 +8,24 @@
     'use strict';
 
     // ---- Config -------------------------------------------------------
-    // Paste a Formspree (or similar) endpoint here to send the form in-page,
-    // e.g. 'https://formspree.io/f/abcdwxyz'. Left empty, the form opens the
-    // visitor's email app with the message filled in.
-    const FORM_ENDPOINT = '';
+    // The form posts to api/contact.js (Resend). If that isn't configured or fails,
+    // it falls back to opening the visitor's email app with the message filled in.
+    const FORM_ENDPOINT = '/api/contact';
     const EMAIL = 'bharath.parthiban.official@gmail.com';
     const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
     const root = document.documentElement;
+
+    // Vercel Web Analytics: loads only on the deployed site (enable it in the Vercel dashboard).
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith('github.io');
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+    if (!isLocal) {
+        const tag = document.createElement('script');
+        tag.defer = true;
+        tag.src = '/_vercel/insights/script.js';
+        document.head.append(tag);
+    }
+    const track = (name, data) => { try { window.va('event', { name, data }); } catch (e) { /* analytics is optional */ } };
     const reduceMotion = root.classList.contains('reduce-motion');
     const hasGsap = typeof window.gsap !== 'undefined' && typeof window.ScrollTrigger !== 'undefined';
 
@@ -368,24 +378,34 @@
         const type = form.elements.type.value;
         const message = fields.message.value.trim();
 
-        if (!FORM_ENDPOINT) {
+        const openMailApp = () => {
             const subject = encodeURIComponent(`${type} enquiry from ${name}`);
             const body = encodeURIComponent(`${message}\n\n${name}\n${email}`);
             window.location.href = `mailto:${EMAIL}?subject=${subject}&body=${body}`;
-            showStatus('Your email app has opened with the message filled in. Press send there.', 'ok');
-            return;
-        }
+            showStatus(`Your email app should open with the message filled in. If it doesn't, email ${EMAIL}.`, 'ok');
+        };
 
         const button = form.querySelector('button[type="submit"]');
         button.disabled = true;
         button.textContent = 'Sending…';
         try {
-            const res = await fetch(FORM_ENDPOINT, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
-            if (!res.ok) throw new Error(String(res.status));
-            form.reset();
-            showStatus(`Message sent. I'll reply to ${email} soon.`, 'ok');
+            const res = await fetch(FORM_ENDPOINT, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ name, email, type, message, website: form.elements.website?.value || '' }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+                form.reset();
+                showStatus(`Message sent. I'll reply to ${email} soon.`, 'ok');
+                track('contact_sent', { type });
+            } else if (res.status === 400 || res.status === 429) {
+                showStatus(data.error || `The message didn't send. Email me at ${EMAIL}.`, 'error');
+            } else {
+                openMailApp(); // 404 on static hosting, 503 when not configured, 5xx upstream
+            }
         } catch (err) {
-            showStatus(`The message didn't send. Email me directly at ${EMAIL}.`, 'error');
+            openMailApp();
         } finally {
             button.disabled = false;
             button.textContent = 'Send message';
@@ -1161,6 +1181,40 @@
         let busy = false;
         let open = false;
 
+        // Hide the widget where the API can't run (GitHub Pages, Live Server) or has no key.
+        dock.classList.add('is-unavailable');
+        fetch(CHAT_ENDPOINT, { method: 'GET', headers: { Accept: 'application/json' } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => { if (d && d.ok) dock.classList.remove('is-unavailable'); })
+            .catch(() => {});
+
+        const SOURCE_LABELS = {
+            about: 'About', services: 'Services', experience: 'Experience', skills: 'Skills',
+            projects: 'Projects', 'case-study': 'Case study', process: 'How I work', contact: 'Contact',
+        };
+        function addSources(sources) {
+            const ids = (sources || []).filter((id) => SOURCE_LABELS[id]);
+            if (!ids.length) return;
+            const row = document.createElement('p');
+            row.className = 'chat-sources';
+            row.append('From: ');
+            ids.forEach((id) => {
+                const a = document.createElement('a');
+                a.textContent = SOURCE_LABELS[id];
+                a.href = id === 'case-study' ? '/case-study/field-service' : `#${id}`;
+                if (id !== 'case-study') {
+                    a.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        if (window.matchMedia('(max-width: 640px)').matches) setOpen(false);
+                        scrollToTarget(document.getElementById(id));
+                    });
+                }
+                row.append(a);
+            });
+            log.append(row);
+            log.scrollTop = log.scrollHeight;
+        }
+
         function setOpen(next) {
             open = next;
             toggle.setAttribute('aria-expanded', String(open));
@@ -1231,6 +1285,8 @@
                 if (!res.ok || !data.reply) throw new Error(data.error || '');
                 history.push({ role: 'assistant', content: data.reply });
                 addMessage(data.reply, 'bot');
+                addSources(data.sources);
+                track('chat_question');
             } catch (err) {
                 history.pop();
                 const reason = err.message && !/fetch|network/i.test(err.message) ? err.message : 'The assistant is offline right now.';
@@ -1257,7 +1313,142 @@
         });
     }
 
+    // ---- Command palette (Ctrl/Cmd + K, or "/") ------------------------
+    function initPalette() {
+        const palette = document.getElementById('palette');
+        if (!palette) return;
+        const input = document.getElementById('paletteInput');
+        const list = document.getElementById('paletteList');
+        const openers = document.querySelectorAll('[data-open-palette]');
+        const go = (id) => () => scrollToTarget(id === 'home' ? 0 : document.getElementById(id));
+        const click = (id) => () => document.getElementById(id)?.click();
+        const commands = [
+            { group: 'Go to', label: 'Home', run: go('home') },
+            { group: 'Go to', label: 'About', run: go('about') },
+            { group: 'Go to', label: 'Services', run: go('services') },
+            { group: 'Go to', label: 'Experience', run: go('experience') },
+            { group: 'Go to', label: 'Skills', run: go('skills') },
+            { group: 'Go to', label: 'Projects', run: go('projects') },
+            { group: 'Go to', label: 'How I work', run: go('process') },
+            { group: 'Go to', label: 'Contact', run: go('contact') },
+            { group: 'Read', label: 'Field-service app case study', run: () => { location.href = '/case-study/field-service'; } },
+            { group: 'Do', label: 'Ask the AI about Bharath', run: click('chatToggle'), when: () => !document.getElementById('chatDock')?.classList.contains('is-unavailable') },
+            { group: 'Do', label: 'Message on WhatsApp', run: () => window.open('https://wa.me/919894169716', '_blank', 'noopener') },
+            { group: 'Do', label: 'Copy email address', run: () => navigator.clipboard?.writeText(EMAIL).then(() => toast('Email copied')) },
+            { group: 'Do', label: 'Change colour theme', run: click('themeToggle') },
+            { group: 'Open', label: 'GitHub', run: () => window.open('https://github.com/Bharath09022002', '_blank', 'noopener') },
+            { group: 'Open', label: 'LinkedIn', run: () => window.open('https://in.linkedin.com/in/bharathparthipan', '_blank', 'noopener') },
+        ];
+        let items = [];
+        let index = 0;
+        let lastFocus = null;
+
+        function render() {
+            const q = input.value.trim().toLowerCase();
+            items = commands.filter((c) => (!c.when || c.when()) && `${c.group} ${c.label}`.toLowerCase().includes(q));
+            index = Math.min(index, Math.max(items.length - 1, 0));
+            list.replaceChildren();
+            let group = '';
+            items.forEach((c, i) => {
+                if (c.group !== group) {
+                    group = c.group;
+                    const h = document.createElement('li');
+                    h.className = 'palette-group';
+                    h.setAttribute('role', 'presentation');
+                    h.textContent = group;
+                    list.append(h);
+                }
+                const li = document.createElement('li');
+                li.className = 'palette-item';
+                li.id = `palette-item-${i}`;
+                li.setAttribute('role', 'option');
+                li.setAttribute('aria-selected', String(i === index));
+                li.textContent = c.label;
+                li.addEventListener('mousemove', () => { if (index !== i) { index = i; mark(); } });
+                li.addEventListener('click', () => runAt(i));
+                list.append(li);
+            });
+            if (!items.length) {
+                const li = document.createElement('li');
+                li.className = 'palette-empty';
+                li.textContent = 'No matches. Try "projects" or "email".';
+                list.append(li);
+            }
+            mark();
+        }
+        function mark() {
+            list.querySelectorAll('.palette-item').forEach((li, i) => li.setAttribute('aria-selected', String(i === index)));
+            const active = document.getElementById(`palette-item-${index}`);
+            if (active) {
+                input.setAttribute('aria-activedescendant', active.id);
+                active.scrollIntoView({ block: 'nearest' });
+            } else {
+                input.removeAttribute('aria-activedescendant');
+            }
+        }
+        function setOpen(next) {
+            if (next === !palette.hidden) return;
+            if (next) {
+                lastFocus = document.activeElement;
+                if (menuOpen) setMenu(false);
+                palette.hidden = false;
+                input.value = '';
+                index = 0;
+                render();
+                if (lenis) lenis.stop();
+                if (hasGsap && !reduceMotion) {
+                    gsap.fromTo('.palette-box', { opacity: 0, y: -16, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: 'power3.out' });
+                }
+                input.focus({ preventScroll: true });
+                track('palette_open');
+            } else {
+                palette.hidden = true;
+                if (lenis) lenis.start();
+                lastFocus?.focus?.({ preventScroll: true });
+            }
+        }
+        function runAt(i) {
+            const c = items[i];
+            if (!c) return;
+            setOpen(false);
+            c.run();
+        }
+
+        input.addEventListener('input', () => { index = 0; render(); });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); index = (index + 1) % Math.max(items.length, 1); mark(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); index = (index - 1 + items.length) % Math.max(items.length, 1); mark(); }
+            else if (e.key === 'Enter') { e.preventDefault(); runAt(index); }
+            else if (e.key === 'Tab') { e.preventDefault(); }
+        });
+        palette.addEventListener('click', (e) => { if (e.target === palette) setOpen(false); });
+        openers.forEach((b) => b.addEventListener('click', () => setOpen(true)));
+        document.addEventListener('keydown', (e) => {
+            const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+            if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setOpen(palette.hidden); }
+            else if (e.key === '/' && !typing && palette.hidden) { e.preventDefault(); setOpen(true); }
+            else if (e.key === 'Escape' && !palette.hidden) setOpen(false);
+        });
+    }
+
+    // Small confirmation message at the bottom of the screen
+    function toast(text) {
+        let el = document.getElementById('toast');
+        if (!el) {
+            el = document.createElement('p');
+            el.id = 'toast';
+            el.className = 'toast';
+            el.setAttribute('role', 'status');
+            document.body.append(el);
+        }
+        el.textContent = text;
+        el.classList.add('is-on');
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => el.classList.remove('is-on'), 1800);
+    }
+
     if (hasGsap) ScrollTrigger.config({ ignoreMobileResize: true });
+    initPalette();
     initMarquee();
     initMotion();
     initCursor();

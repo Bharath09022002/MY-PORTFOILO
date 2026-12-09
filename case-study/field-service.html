@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Case study: real-time field-service app | Bharath Parthipan</title>
+    <meta name="description" content="How Bharath Parthipan built a Flutter app for field technicians: live job offers over Socket.IO, background location, offline-safe maps, KYC and production hardening.">
+    <meta name="author" content="Bharath Parthipan">
+    <meta name="theme-color" content="#17163F">
+    <link rel="canonical" href="https://bharathparthipan.vercel.app/case-study/field-service">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://bharathparthipan.vercel.app/case-study/field-service">
+    <meta property="og:title" content="Case study: real-time field-service app">
+    <meta property="og:description" content="Live job offers, background location, offline-safe maps and production hardening in Flutter.">
+    <meta property="og:image" content="https://bharathparthipan.vercel.app/public/og-card.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317163F'/%3E%3Ctext x='32' y='43' font-family='Arial' font-weight='800' font-size='28' text-anchor='middle' fill='%23E8AE3A'%3EBP%3C/text%3E%3C/svg%3E">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+    <script>
+        (function (root) {
+            root.classList.add('js');
+            try {
+                var saved = JSON.parse(localStorage.getItem('bp-theme-vars') || 'null');
+                if (saved) for (var k in saved) root.style.setProperty(k, saved[k]);
+            } catch (e) {}
+            if (!/[?&]motion=1\b/.test(location.search) && window.matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('reduce-motion');
+        })(document.documentElement);
+    </script>
+    <style>
+        .cs-nav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem var(--gutter); background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+        .cs-back { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; color: var(--muted); transition: color 0.2s ease; }
+        .cs-back:hover { color: var(--text); }
+        .cs-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; transform-origin: 0 50%; transform: scaleX(0); background: var(--accent); }
+
+        .cs-hero { padding: clamp(4rem, 12vh, 7rem) 0 clamp(2.5rem, 6vh, 4rem); }
+        .cs-kicker { display: inline-flex; gap: 0.6rem; flex-wrap: wrap; font-size: var(--step--1); color: var(--muted); }
+        .cs-kicker span { padding: 0.25rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; }
+        .cs-title { margin-top: 1.25rem; font-size: clamp(2.4rem, 7vw, 5.2rem); line-height: 1.02; letter-spacing: -0.035em; max-width: 16ch; }
+        .cs-title em { font-style: normal; color: var(--accent); }
+        .cs-lede { margin-top: 1.5rem; max-width: 60ch; font-size: var(--step-1); color: var(--muted); }
+
+        .cs-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-top: 3rem; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--line); }
+        .cs-facts div { padding: 1.1rem 1.25rem; background: var(--bg); }
+        .cs-facts dt { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+        .cs-facts dd { margin-top: 0.35rem; font-weight: 600; }
+
+        .cs-body { display: grid; grid-template-columns: 220px 1fr; gap: clamp(2rem, 6vw, 5rem); padding-bottom: 6rem; }
+        .cs-body > div { min-width: 0; }
+        .cs-toc { position: sticky; top: 6rem; align-self: start; display: grid; gap: 0.15rem; font-size: var(--step--1); }
+        .cs-toc a { padding: 0.35rem 0 0.35rem 0.9rem; border-left: 2px solid var(--line); color: var(--muted); transition: color 0.2s ease, border-color 0.2s ease; }
+        .cs-toc a:hover, .cs-toc a.is-active { color: var(--text); border-color: var(--accent); }
+
+        .cs-section { padding: 2.5rem 0; border-top: 1px solid var(--line); scroll-margin-top: 5rem; }
+        .cs-section:first-child { border-top: 0; padding-top: 0; }
+        .cs-section h2 { font-size: var(--step-4); }
+        .cs-section h3 { font-size: var(--step-1); margin-top: 1.75rem; }
+        .cs-section p, .cs-section li { max-width: 68ch; color: color-mix(in srgb, var(--text) 86%, var(--muted)); }
+        .cs-section p + p { margin-top: 1rem; }
+        .cs-section > p:first-of-type { margin-top: 1rem; }
+        .cs-list { display: grid; gap: 0.6rem; margin-top: 1rem; }
+        .cs-list li { position: relative; padding-left: 1.4rem; }
+        .cs-list li::before { content: ""; position: absolute; left: 0; top: 0.7em; width: 0.55rem; height: 2px; background: var(--accent); }
+        .cs-section code { font-size: 0.9em; padding: 0.1rem 0.35rem; border-radius: 6px; background: var(--surface); }
+
+        .cs-figure { margin-top: 1.75rem; padding: clamp(1rem, 3vw, 1.75rem); border: 1px solid var(--line); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface) 55%, transparent); }
+        .cs-figure svg { width: 100%; height: auto; display: block; }
+        .cs-figure figcaption { margin-top: 0.9rem; font-size: var(--step--1); color: var(--muted); }
+        .arch-box { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+        .arch-box.is-app { stroke: var(--accent); }
+        .arch-title { fill: var(--text); font: 700 15px var(--font-display); }
+        .arch-sub { fill: var(--muted); font: 500 12px var(--font-body); }
+        .arch-line { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+        .arch-live { stroke: var(--accent); stroke-width: 2; fill: none; stroke-dasharray: 6 6; }
+        .arch-label { fill: var(--muted); font: 600 11px var(--font-body); letter-spacing: 0.04em; }
+        html.js:not(.reduce-motion) .arch-live { animation: arch-flow 1.2s linear infinite; }
+        @keyframes arch-flow { to { stroke-dashoffset: -12; } }
+
+        .cs-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+        .cs-card { padding: 1.4rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--card); }
+        .cs-card h3 { margin-top: 0; }
+        .cs-card p { margin-top: 0.6rem; font-size: 0.95rem; }
+        .cs-num { display: block; font-family: var(--font-display); font-size: var(--step-3); font-weight: 800; color: var(--accent); line-height: 1; }
+
+        .cs-cta { margin-top: 1rem; padding: clamp(1.75rem, 5vw, 3rem); border-radius: var(--radius-lg); background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); }
+        .cs-cta h2 { font-size: var(--step-4); }
+        .cs-cta p { margin-top: 0.75rem; color: var(--muted); }
+        .cs-cta .hero-actions { margin-top: 1.5rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+
+        .js:not(.reduce-motion) .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out); }
+        .js:not(.reduce-motion) .reveal.is-in { opacity: 1; transform: none; }
+
+        @media (max-width: 900px) {
+            .cs-body { grid-template-columns: 1fr; }
+            .cs-toc { display: none; }
+            .cs-facts { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 640px) {
+            .cs-figure { overflow-x: auto; overscroll-behavior-x: contain; }
+            .cs-figure svg { min-width: 640px; }
+            .cs-figure figcaption::after { content: " Swipe the diagram sideways to see all of it."; }
+        }
+    </style>
+</head>
+
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="cs-progress" id="csProgress" aria-hidden="true"></div>
+
+    <header class="cs-nav">
+        <a class="cs-back" href="/#projects">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            Back to the portfolio
+        </a>
+        <a href="/#contact" class="nav-cta">Hire me</a>
+    </header>
+
+    <main id="main">
+        <div class="wrap">
+            <section class="cs-hero">
+                <p class="cs-kicker"><span>Case study</span><span>Freelance, 2026</span><span>In final testing</span></p>
+                <h1 class="cs-title">A field-service app that works <em>where the job is</em>.</h1>
+                <p class="cs-lede">An Android app technicians use to go on duty, take live job offers, navigate to the customer and close the job with photos, built in Flutter against a Node/Express API. The client is confidential, so names and screens are left out.</p>
+                <dl class="cs-facts">
+                    <div><dt>Role</dt><dd>Flutter developer</dd></div>
+                    <div><dt>Platform</dt><dd>Android, Play Store</dd></div>
+                    <div><dt>Stack</dt><dd>Flutter, Riverpod, Socket.IO</dd></div>
+                    <div><dt>Tests</dt><dd>~40 unit and widget files</dd></div>
+                </dl>
+            </section>
+
+            <div class="cs-body">
+                <nav class="cs-toc" aria-label="On this page">
+                    <a href="#problem">The problem</a>
+                    <a href="#architecture">Architecture</a>
+                    <a href="#location">Background location</a>
+                    <a href="#realtime">Live job offers</a>
+                    <a href="#trust">Trust and safety</a>
+                    <a href="#quality">Shipping quality</a>
+                    <a href="#next">What I'd change</a>
+                </nav>
+
+                <div>
+                    <section class="cs-section reveal" id="problem">
+                        <h2>The problem</h2>
+                        <p>A field-service company needed its technicians to work from their phones: register and verify themselves, switch on duty, get job offers the moment a customer books, reach the address and report the finished work. The office needed to see who is on duty and where.</p>
+                        <p>Technicians work on the move, often on patchy mobile data and mid-range Android phones, with the screen off most of the day. The app had to keep working in exactly those conditions.</p>
+                    </section>
+
+                    <section class="cs-section reveal" id="architecture">
+                        <h2>Architecture</h2>
+                        <p>One Flutter codebase, state in Riverpod, navigation in go_router with a five-tab dashboard. REST calls go through a single Dio client; live events arrive over Socket.IO; push notifications cover the time the app is closed.</p>
+                        <figure class="cs-figure">
+                            <svg viewBox="0 0 760 360" role="img" aria-labelledby="archTitle archDesc">
+                                <title id="archTitle">System architecture</title>
+                                <desc id="archDesc">The Flutter app talks to a Node/Express API over REST and Socket.IO, receives Firebase Cloud Messaging pushes, reports crashes to Crashlytics, and loads map tiles and routes from map services.</desc>
+                                <!-- App -->
+                                <rect class="arch-box is-app" x="20" y="90" width="230" height="180" rx="16"/>
+                                <text class="arch-title" x="40" y="122">Flutter app</text>
+                                <text class="arch-sub" x="40" y="148">Riverpod state</text>
+                                <text class="arch-sub" x="40" y="168">go_router, 5-tab dashboard</text>
+                                <text class="arch-sub" x="40" y="188">Dio client + 401 handling</text>
+                                <text class="arch-sub" x="40" y="208">Foreground location service</text>
+                                <text class="arch-sub" x="40" y="228">Secure storage</text>
+                                <text class="arch-sub" x="40" y="248">Cached map tiles</text>
+                                <!-- API -->
+                                <rect class="arch-box" x="470" y="110" width="270" height="140" rx="16"/>
+                                <text class="arch-title" x="490" y="142">Node / Express API</text>
+                                <text class="arch-sub" x="490" y="168">Auth, KYC, jobs, earnings</text>
+                                <text class="arch-sub" x="490" y="188">Socket.IO events</text>
+                                <text class="arch-sub" x="490" y="208">Staging + production</text>
+                                <!-- REST -->
+                                <path class="arch-line" d="M250 150 H470"/>
+                                <text class="arch-label" x="318" y="142">REST / JSON</text>
+                                <!-- Socket -->
+                                <path class="arch-live" d="M250 210 H470"/>
+                                <text class="arch-label" x="300" y="232">SOCKET.IO, LIVE OFFERS</text>
+                                <!-- FCM -->
+                                <rect class="arch-box" x="290" y="10" width="180" height="56" rx="12"/>
+                                <text class="arch-title" x="306" y="36">Firebase</text>
+                                <text class="arch-sub" x="306" y="54">Push (FCM), Crashlytics</text>
+                                <path class="arch-line" d="M380 66 V90 H250"/>
+                                <!-- Maps -->
+                                <rect class="arch-box" x="290" y="294" width="180" height="56" rx="12"/>
+                                <text class="arch-title" x="306" y="320">Map services</text>
+                                <text class="arch-sub" x="306" y="338">Tiles, routing, geocoding</text>
+                                <path class="arch-line" d="M380 294 V270 H250"/>
+                            </svg>
+                            <figcaption>Live offers travel over the socket (animated line); everything else is plain REST.</figcaption>
+                        </figure>
+                    </section>
+
+                    <section class="cs-section reveal" id="location">
+                        <h2>Hard part 1: background location</h2>
+                        <p>Android kills background work aggressively, and a technician's phone spends most of the day in a pocket with the screen off. A plain timer stops within minutes.</p>
+                        <ul class="cs-list">
+                            <li>A <strong>foreground-service position stream</strong> keeps GPS alive with a visible notification, so the system treats it as user-facing work.</li>
+                            <li>Updates are filtered to <strong>25 m moves</strong> and sent at most <strong>every 20 seconds</strong>, which keeps battery and data use low without losing the route.</li>
+                            <li>A slower heartbeat covers the case where the technician stands still for a long time.</li>
+                            <li>Mock-GPS detection stops spoofed locations from being reported.</li>
+                        </ul>
+                    </section>
+
+                    <section class="cs-section reveal" id="realtime">
+                        <h2>Hard part 2: live job offers</h2>
+                        <p>Job offers are broadcast to on-duty technicians in real time, so a dropped connection means a missed job. The app treats the socket as unreliable by design.</p>
+                        <ul class="cs-list">
+                            <li>The connection state (connected, reconnecting, disconnected) lives in a Riverpod provider, so any screen can react to it.</li>
+                            <li>After every reconnect the app asks the server for the current job list again, so nothing that changed during the gap is lost.</li>
+                            <li>Push notifications through FCM cover the time the app is closed, and tapping one opens the right job.</li>
+                            <li>Double-submit guards stop a shaky network from accepting the same job twice.</li>
+                        </ul>
+                    </section>
+
+                    <section class="cs-section reveal" id="trust">
+                        <h2>Hard part 3: trust and safety</h2>
+                        <p>Technicians enter customers' homes and get paid through the app, so identity and data handling had to be right before launch.</p>
+                        <div class="cs-cards">
+                            <article class="cs-card">
+                                <h3>Login and KYC</h3>
+                                <p>OTP login with SMS autofill. Identity documents are checked on the phone before upload, including checksum validation of ID numbers.</p>
+                            </article>
+                            <article class="cs-card">
+                                <h3>Data on the device</h3>
+                                <p>Tokens and drafts live in secure storage; only non-sensitive state goes to plain preferences. Sensitive screens block screenshots.</p>
+                            </article>
+                            <article class="cs-card">
+                                <h3>Device checks</h3>
+                                <p>Root and jailbreak detection, and a session that signs out cleanly when the API returns 401.</p>
+                            </article>
+                        </div>
+                    </section>
+
+                    <section class="cs-section reveal" id="quality">
+                        <h2>Shipping quality</h2>
+                        <div class="cs-cards">
+                            <article class="cs-card"><span class="cs-num">~40</span><p>unit and widget test files covering auth, the Dio client, dashboard maths, guards and accessibility at large text sizes.</p></article>
+                            <article class="cs-card"><span class="cs-num">2</span><p>environments. Every release is tested against a staging server before it touches production.</p></article>
+                            <article class="cs-card"><span class="cs-num">24/7</span><p>crash reporting through Crashlytics, with device and build details for every production crash.</p></article>
+                        </div>
+                    </section>
+
+                    <section class="cs-section reveal" id="next">
+                        <h2>What I'd change next time</h2>
+                        <ul class="cs-list">
+                            <li><strong>Generate API models from an OpenAPI contract</strong> instead of writing them by hand, so app and backend can't drift apart.</li>
+                            <li><strong>Add an offline queue for job updates</strong>, so a status change made in a dead zone is sent automatically when the signal returns.</li>
+                            <li><strong>Start integration tests on day one</strong>, on a real device, instead of adding them near the end.</li>
+                        </ul>
+                    </section>
+
+                    <section class="cs-cta reveal">
+                        <h2>Need an app that works in the field?</h2>
+                        <p>Live updates, maps, location and push notifications are what I build. Tell me about your project.</p>
+                        <div class="hero-actions">
+                            <a href="/#contact" class="btn btn-solid">Get in touch</a>
+                            <a href="https://wa.me/919894169716?text=Hi%20Bharath%2C%20I%20read%20your%20field-service%20case%20study." class="btn btn-line" target="_blank" rel="noopener">WhatsApp me</a>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <div class="wrap footer-inner">
+            <p>Designed and built by Bharath Parthipan, <span id="year">2026</span>.</p>
+            <a href="/" class="footer-top">Back to the portfolio</a>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            document.getElementById('year').textContent = new Date().getFullYear();
+            var bar = document.getElementById('csProgress');
+            function onScroll() {
+                var max = document.documentElement.scrollHeight - innerHeight;
+                bar.style.transform = 'scaleX(' + (max > 0 ? scrollY / max : 0) + ')';
+            }
+            addEventListener('scroll', onScroll, { passive: true });
+            onScroll();
+
+            var links = [].slice.call(document.querySelectorAll('.cs-toc a'));
+            if (!('IntersectionObserver' in window)) {
+                [].forEach.call(document.querySelectorAll('.reveal'), function (el) { el.classList.add('is-in'); });
+                return;
+            }
+            var reveal = new IntersectionObserver(function (entries) {
+                entries.forEach(function (e) {
+                    if (e.isIntersecting) { e.target.classList.add('is-in'); reveal.unobserve(e.target); }
+                });
+            }, { rootMargin: '0px 0px -10% 0px' });
+            [].forEach.call(document.querySelectorAll('.reveal'), function (el) { reveal.observe(el); });
+
+            var spy = new IntersectionObserver(function (entries) {
+                entries.forEach(function (e) {
+                    if (!e.isIntersecting) return;
+                    links.forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('href') === '#' + e.target.id); });
+                });
+            }, { rootMargin: '-40% 0px -55% 0px' });
+            links.forEach(function (a) { var t = document.querySelector(a.getAttribute('href')); if (t) spy.observe(t); });
+        })();
+    </script>
+</body>
+
+</html>
