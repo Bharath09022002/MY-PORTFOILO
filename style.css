@@ -229,8 +229,9 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
     font-size: var(--step-hero); font-weight: 800;
     font-variation-settings: "wdth" 80, "opsz" 96;
     line-height: 0.88; letter-spacing: -0.035em; font-kerning: none;
-    min-height: 1.85em;
+    min-height: 1.85em; transition: opacity 0.6s ease;
 }
+.hero-writing .hero-title { opacity: 0; transition: none; }
 .mask { display: block; overflow: hidden; padding-bottom: 0.06em; }
 .hero-line { display: block; will-change: transform; }
 .mask:nth-child(2) .hero-line { padding-left: 0.55em; color: transparent; -webkit-text-stroke: 1.5px var(--text); }

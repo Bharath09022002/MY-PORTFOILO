@@ -243,6 +243,12 @@
         scale: 1,
         camZ: 9,
         velocity: 0,
+        write: 1,
+        writeFade: 0,
+        writeFly: 0,
+        writeShort: 0,
+        ready: false,
+        onReady: null,
     };
 
     // ---- Smooth scroll ------------------------------------------------
@@ -558,27 +564,92 @@
 
         if (!hasGsap || reduceMotion) return;
 
-        // 1. Loader counts up, splits open, then the hero builds
-        const heroLines = gsap.utils.toArray('.hero-line');
-        gsap.set('.hero-line', { y: 0, yPercent: 105 });
-        const intro = gsap.timeline({ paused: true, defaults: { ease: 'power4.out' } })
-            .to(scene3d, { intro: 0, duration: 1.4, ease: 'power3.inOut' }, 0)
-            .fromTo(scene3d, { camZ: 16 }, { camZ: 9, duration: 1.4, ease: 'power3.out' }, 0)
-            .to('.hero-line', { yPercent: 0, duration: 0.65, stagger: 0.06 }, 0)
-            .fromTo('.hero-status', { opacity: 0.05, y: 8 }, { opacity: 1, y: 0, duration: 0.4 }, 0)
-            .fromTo('.hero-foot', { opacity: 0.05, y: 12 }, { opacity: 1, y: 0, duration: 0.45 }, 0)
-            .fromTo('.hero-facts > div', { opacity: 0.05, y: 10 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.03 }, 0.04)
-            .set('.hero-facts', { opacity: 1 }, 0.04)
-            .set('.mask', { overflow: 'visible' });
-
-        const loader = document.getElementById('loader');
-        const countEl = document.getElementById('loaderCount');
-        const barEl = document.getElementById('loaderBar');
+        // 1. Loader counts up, splits open, then the hero builds (Phase 11 dragon writes name on first visit)
         let seen = false;
         try {
             seen = sessionStorage.getItem('bp-seen') === '1';
             sessionStorage.setItem('bp-seen', '1');
         } catch (err) { /* storage blocked: play the full loader */ }
+
+        const heroTitle = document.querySelector('.hero-title');
+        const fullWriteIntro = !seen;
+        if (fullWriteIntro) {
+            root.classList.add('hero-writing');
+            gsap.set('.hero-line', { y: 0, yPercent: 0 });
+            scene3d.write = 0;
+            scene3d.writeFade = 1;
+            scene3d.writeFly = 1;
+            scene3d.writeShort = 0;
+        } else {
+            gsap.set('.hero-line', { y: 0, yPercent: 105 });
+            scene3d.write = 0;
+            scene3d.writeFade = 0;
+            scene3d.writeFly = 1;
+            scene3d.writeShort = 1;
+        }
+
+        const intro = gsap.timeline({ paused: true });
+        if (fullWriteIntro) {
+            intro
+                .to(scene3d, { intro: 0, duration: 0.4, ease: 'power2.out' }, 0)
+                .fromTo(scene3d, { camZ: 13 }, { camZ: 9, duration: 0.9, ease: 'power3.out' }, 0)
+                .to(scene3d, { write: 1, duration: 2.35, ease: 'none' }, 0)
+                .add(() => {
+                    root.classList.remove('hero-writing');
+                }, 2.35)
+                .to(scene3d, { writeFly: 0, duration: 0.8, ease: 'power2.inOut' }, 2.35)
+                .to(scene3d, { writeFade: 0, duration: 1.1, ease: 'power2.inOut' }, 2.45)
+                .set('.mask', { overflow: 'visible' }, 2.4);
+        } else {
+            intro
+                .to(scene3d, { intro: 0, duration: 0.7, ease: 'power3.inOut' }, 0)
+                .fromTo(scene3d, { camZ: 13 }, { camZ: 9, duration: 1.0, ease: 'power3.out' }, 0)
+                .to('.hero-line', { yPercent: 0, duration: 0.65, stagger: 0.06, ease: 'power4.out' }, 0)
+                .to(scene3d, { write: 1, duration: 1.05, ease: 'power1.inOut' }, 0)
+                .to(scene3d, { writeFly: 0, duration: 1.2, ease: 'power2.out' }, 0)
+                .set('.mask', { overflow: 'visible' }, 0.7);
+        }
+
+        let introDone = false;
+        let introFallbackTimer = 0;
+        const cleanupSkip = () => {
+            clearTimeout(introFallbackTimer);
+            scene3d.onReady = null;
+            window.removeEventListener('wheel', skipIntro);
+            window.removeEventListener('touchstart', skipIntro);
+            window.removeEventListener('pointerdown', skipIntro);
+            window.removeEventListener('keydown', skipIntro);
+            window.removeEventListener('scroll', onScrollSkip);
+        };
+        const skipIntro = () => {
+            if (introDone) return;
+            introDone = true;
+            cleanupSkip();
+            if (heroTitle) heroTitle.style.transition = 'none';
+            root.classList.remove('hero-writing');
+            intro.progress(1);
+            gsap.set('.hero-line', { y: 0, yPercent: 0, opacity: 1 });
+            gsap.set('.hero-status, .hero-foot, .hero-facts, .hero-facts > div', { opacity: 1, y: 0 });
+            gsap.set('.mask', { overflow: 'visible' });
+            scene3d.intro = 0;
+            scene3d.camZ = 9;
+            scene3d.write = 1;
+            scene3d.writeFade = 0;
+            scene3d.writeFly = 0;
+            if (heroTitle) requestAnimationFrame(() => { heroTitle.style.transition = ''; });
+            ensureBelowFold?.();
+        };
+        const onScrollSkip = () => {
+            if (window.scrollY > 2) skipIntro();
+        };
+        intro.eventCallback('onComplete', () => {
+            introDone = true;
+            cleanupSkip();
+        });
+
+        const loader = document.getElementById('loader');
+        const countEl = document.getElementById('loaderCount');
+        const barEl = document.getElementById('loaderBar');
         const count = { v: 0 };
         if (lenis) lenis.stop();
         gsap.timeline()
@@ -594,7 +665,29 @@
             .to('.loader-panel-top', { yPercent: -100, duration: 0.28, ease: 'expo.inOut' }, 'split')
             .to('.loader-panel-bottom', { yPercent: 100, duration: 0.28, ease: 'expo.inOut' }, 'split')
             .add(() => {
-                intro.play();
+                if (!introDone) {
+                    gsap.timeline()
+                        .fromTo('.hero-status', { opacity: 0.05, y: 8 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 0)
+                        .fromTo('.hero-foot', { opacity: 0.05, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 0.05)
+                        .fromTo('.hero-facts > div', { opacity: 0.05, y: 10 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.03, ease: 'power3.out' }, 0.08)
+                        .set('.hero-facts', { opacity: 1 }, 0.08);
+                    window.addEventListener('wheel', skipIntro, { passive: true, once: true });
+                    window.addEventListener('touchstart', skipIntro, { passive: true, once: true });
+                    window.addEventListener('pointerdown', skipIntro, { passive: true, once: true });
+                    window.addEventListener('keydown', skipIntro, { passive: true, once: true });
+                    window.addEventListener('scroll', onScrollSkip, { passive: true });
+                    const startIntro = () => {
+                        if (introDone || !intro.paused()) return;
+                        clearTimeout(introFallbackTimer);
+                        scene3d.onReady = null;
+                        intro.play(0);
+                    };
+                    if (scene3d.ready || !fullWriteIntro) startIntro();
+                    else {
+                        scene3d.onReady = startIntro;
+                        introFallbackTimer = setTimeout(startIntro, 1500);
+                    }
+                }
                 if (lenis) lenis.start();
             }, 'split')
             .set(loader, { display: 'none' });
@@ -1078,6 +1171,8 @@
         const mono = new Float32Array(COUNT * 3);
         const dragonAttr = new Float32Array(COUNT * 4);
         const localAttr = new Float32Array(COUNT * 3);
+        const namePos = new Float32Array(COUNT * 3);
+        const nameU = new Float32Array(COUNT);
         const scatter = new Float32Array(COUNT * 3);
         const rand = new Float32Array(COUNT);
         const tones = new Float32Array(COUNT);
@@ -1355,6 +1450,166 @@
                 tones[idx] = 0;
             }
         }
+        const NAME_COUNT = Math.floor(COUNT * 0.35);
+        const nameSlots = [];
+        for (let slot = Math.max(0, nBody - NAME_COUNT); slot < nBody; slot++) {
+            nameSlots.push({ idx: order[slot], u: dragonAttr[order[slot] * 4] });
+        }
+        // Reverse by body u so particles peel off from the tail forward as letters appear
+        nameSlots.sort((a, b) => b.u - a.u);
+
+        let writeWaypoints = [];
+        const fillNamePoints = () => {
+            const titleEl = document.querySelector('.hero-title');
+            const masks = titleEl ? titleEl.querySelectorAll('.mask') : [];
+            const lines = titleEl ? titleEl.querySelectorAll('.hero-line') : [];
+            const nameSamples = [];
+            writeWaypoints = [];
+            nameU.fill(-1);
+
+            if (titleEl && masks.length >= 2 && lines.length >= 2) {
+                const vw = window.innerWidth;
+                const vh = window.innerHeight;
+                const fovRad = (45 * Math.PI) / 180;
+                const worldH = 2 * Math.tan(fovRad * 0.5) * 9;
+                const worldW = worldH * (vw / vh);
+                const toWorldX = (px) => (px / vw - 0.5) * worldW;
+                const toWorldY = (py) => (0.5 - py / vh) * worldH;
+                const titleCs = getComputedStyle(titleEl);
+                const nc = document.createElement('canvas');
+                const nctx = nc.getContext('2d');
+
+                if (nctx) {
+                    const lineData = [];
+                    for (let li = 0; li < 2; li++) {
+                        const mr = masks[li].getBoundingClientRect();
+                        const lCs = getComputedStyle(lines[li]);
+                        const padLeft = parseFloat(lCs.paddingLeft) || 0;
+                        const text = lines[li].textContent.trim();
+                        const r = document.createRange();
+                        r.selectNodeContents(lines[li]);
+                        const domW = Math.max(40, r.getBoundingClientRect().width);
+                        const domH = Math.max(20, mr.height);
+
+                        const ch = 96;
+                        const cw = Math.max(120, Math.round((domW / domH) * ch));
+                        nc.width = cw;
+                        nc.height = ch;
+                        nctx.setTransform(1, 0, 0, 1, 0, 0);
+                        nctx.clearRect(0, 0, cw, ch);
+                        const fontPx = ch * 0.86;
+                        nctx.font = `800 ${fontPx}px "Bricolage Grotesque", sans-serif`;
+                        if ('letterSpacing' in nctx && titleCs.letterSpacing && titleCs.letterSpacing !== 'normal') {
+                            nctx.letterSpacing = `${(parseFloat(titleCs.letterSpacing) || 0) * (ch / domH)}px`;
+                        }
+                        nctx.textBaseline = 'middle';
+                        nctx.textAlign = 'left';
+                        const measW = nctx.measureText(text).width || cw;
+                        nctx.save();
+                        nctx.scale(cw / measW, 1);
+                        if (li === 0) {
+                            nctx.fillStyle = '#fff';
+                            nctx.fillText(text, 0, ch * 0.54);
+                        } else {
+                            nctx.strokeStyle = '#fff';
+                            nctx.lineWidth = Math.max(3, fontPx * 0.045);
+                            nctx.lineJoin = 'round';
+                            nctx.strokeText(text, 0, ch * 0.54);
+                        }
+                        nctx.restore();
+
+                        const data = nctx.getImageData(0, 0, cw, ch).data;
+                        const baseLeft = mr.left + padLeft;
+                        const baseTop = mr.top + window.scrollY;
+                        const charBins = Array.from({ length: text.length }, () => []);
+                        const charBounds = [];
+                        for (let ci = 0; ci < text.length; ci++) {
+                            const xEnd = (nctx.measureText(text.slice(0, ci + 1)).width / measW) * cw;
+                            charBounds.push(xEnd);
+                        }
+                        for (let py = 0; py < ch; py++) {
+                            for (let pxx = 0; pxx < cw; pxx++) {
+                                if (data[(py * cw + pxx) * 4 + 3] > 95) {
+                                    let ci = charBounds.findIndex((bx) => pxx <= bx);
+                                    if (ci < 0) ci = text.length - 1;
+                                    charBins[ci].push({
+                                        x: toWorldX(baseLeft + (pxx / cw) * domW),
+                                        y: toWorldY(baseTop + (py / ch) * domH),
+                                    });
+                                }
+                            }
+                        }
+                        lineData.push(charBins);
+                    }
+
+                    // Order points letter-by-letter left-to-right with nearest-neighbour stroke walk
+                    const orderedPts = [];
+                    lineData.forEach((charBins) => {
+                        charBins.forEach((bin) => {
+                            if (!bin.length) return;
+                            const stride = Math.max(1, Math.floor(bin.length / 40));
+                            const anchors = [];
+                            for (let bi = 0; bi < bin.length; bi += stride) anchors.push(bin[bi]);
+                            anchors.sort((a, b) => a.x - b.x || b.y - a.y);
+                            const visited = new Uint8Array(anchors.length);
+                            const walk = [];
+                            let curIdx = 0;
+                            for (let step = 0; step < anchors.length; step++) {
+                                visited[curIdx] = 1;
+                                const pt = anchors[curIdx];
+                                walk.push(pt);
+                                let bestD = 1e9;
+                                let bestJ = -1;
+                                for (let j = 0; j < anchors.length; j++) {
+                                    if (visited[j]) continue;
+                                    const dx = anchors[j].x - pt.x;
+                                    const dy = anchors[j].y - pt.y;
+                                    const d = dx * dx + dy * dy;
+                                    if (d < bestD) { bestD = d; bestJ = j; }
+                                }
+                                if (bestJ < 0) break;
+                                curIdx = bestJ;
+                            }
+                            const wpStep = Math.max(1, Math.floor(walk.length / 5));
+                            for (let wi = 0; wi < walk.length; wi += wpStep) {
+                                writeWaypoints.push(new THREE.Vector3(walk[wi].x, walk[wi].y, 0.28));
+                            }
+                            // Map every pixel in letter to its nearest stroke step so particles appear strictly behind the head
+                            for (let bi = 0; bi < bin.length; bi++) {
+                                const bp = bin[bi];
+                                let bestW = 0;
+                                let bestD = 1e9;
+                                for (let wi = 0; wi < walk.length; wi++) {
+                                    const dx = bp.x - walk[wi].x;
+                                    const dy = bp.y - walk[wi].y;
+                                    const d = dx * dx + dy * dy;
+                                    if (d < bestD) { bestD = d; bestW = wi; }
+                                }
+                                orderedPts.push({ x: bp.x, y: bp.y, wOrder: orderedPts.length + bestW / Math.max(1, walk.length) });
+                            }
+                        });
+                    });
+
+                    const totalPts = orderedPts.length;
+                    for (let i = 0; i < totalPts; i++) {
+                        nameSamples.push({ x: orderedPts[i].x, y: orderedPts[i].y, u: i / Math.max(1, totalPts - 1) });
+                    }
+                }
+            }
+
+            if (!nameSamples.length) return;
+            for (let k = 0; k < nameSlots.length; k++) {
+                const idx = nameSlots[k].idx;
+                const i3 = idx * 3;
+                const sIdx = Math.min(nameSamples.length - 1, Math.floor((k / Math.max(1, nameSlots.length)) * nameSamples.length));
+                const s = nameSamples[sIdx];
+                namePos[i3] = s.x + (Math.random() - 0.5) * 0.025;
+                namePos[i3 + 1] = s.y + (Math.random() - 0.5) * 0.025;
+                namePos[i3 + 2] = (Math.random() - 0.5) * 0.05;
+                nameU[idx] = 0.08 + s.u * 0.80;
+            }
+        };
+
         await yieldFrame();
 
         const geometry = new THREE.BufferGeometry();
@@ -1366,6 +1621,10 @@
         geometry.setAttribute('aMono', monoAttr);
         geometry.setAttribute('aDragon', new THREE.BufferAttribute(dragonAttr, 4));
         geometry.setAttribute('aLocal', new THREE.BufferAttribute(localAttr, 3));
+        const namePosAttr = new THREE.BufferAttribute(namePos, 3);
+        const nameUAttr = new THREE.BufferAttribute(nameU, 1);
+        geometry.setAttribute('aName', namePosAttr);
+        geometry.setAttribute('aNameU', nameUAttr);
         geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
         geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
         geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
@@ -1373,11 +1632,18 @@
             document.fonts.ready.then(() => {
                 fillMono();
                 monoAttr.needsUpdate = true;
+                fillNamePoints();
+                namePosAttr.needsUpdate = true;
+                nameUAttr.needsUpdate = true;
             });
         } else {
             fillMono();
             monoAttr.needsUpdate = true;
+            fillNamePoints();
+            namePosAttr.needsUpdate = true;
+            nameUAttr.needsUpdate = true;
         }
+        fillNamePoints();
 
         const DRAGON_SPINE_N = 16;
         const DRAGON_HIST_MAX = 400;
@@ -1425,12 +1691,64 @@
                 k++;
             }
         };
-        // Pre-fill ring buffer backwards along initial figure-eight so the full dragon appears on frame 1
-        for (let i = DRAGON_HIST_MAX - 1; i >= 0; i--) {
-            const pt = figureEightAt(-i * 0.025);
-            const slot = (DRAGON_HIST_MAX - 1 - i) % DRAGON_HIST_MAX;
-            dragon.history[slot].set(pt.x, pt.y, pt.z);
-            dragon.writeIdx = slot;
+        const dragonWriteAt = (w, idlePt) => {
+            if (scene3d.writeShort > 0.5) {
+                const xScale = Math.min(1.05, camera.aspect / 1.7);
+                const sweep = Math.min(1, Math.max(0, w));
+                return {
+                    x: (1 - sweep) * (7.5 * xScale) + Math.sin(sweep * Math.PI * 1.6) * (-3.2 * xScale) + sweep * idlePt.x,
+                    y: idlePt.y + Math.sin(sweep * Math.PI * 2.0) * 1.4,
+                    z: 0.6 * Math.sin(sweep * Math.PI),
+                };
+            }
+            const enterPt = { x: 7.2, y: 2.2, z: 1.0 };
+            const wp = writeWaypoints;
+            if (!wp.length) return idlePt;
+            if (w < 0.08) {
+                const f = Math.min(1, Math.max(0, w / 0.08));
+                const e = f * f * (3 - 2 * f);
+                return {
+                    x: enterPt.x + (wp[0].x - enterPt.x) * e,
+                    y: enterPt.y + (wp[0].y - enterPt.y) * e,
+                    z: enterPt.z + (wp[0].z - enterPt.z) * e,
+                };
+            }
+            if (w <= 0.90) {
+                const f = Math.min(0.9999, Math.max(0, (w - 0.08) / 0.82)) * (wp.length - 1);
+                const i0 = Math.floor(f);
+                const i1 = Math.min(wp.length - 1, i0 + 1);
+                const frac = f - i0;
+                return {
+                    x: wp[i0].x + (wp[i1].x - wp[i0].x) * frac,
+                    y: wp[i0].y + (wp[i1].y - wp[i0].y) * frac,
+                    z: wp[i0].z + (wp[i1].z - wp[i0].z) * frac,
+                };
+            }
+            const last = wp[wp.length - 1];
+            const f = Math.min(1, Math.max(0, (w - 0.90) / 0.10));
+            const e = f * f * (3 - 2 * f);
+            return {
+                x: last.x + (idlePt.x - last.x) * e,
+                y: last.y + (idlePt.y - last.y) * e,
+                z: last.z + (idlePt.z - last.z) * e,
+            };
+        };
+
+        // Pre-fill ring buffer backwards along entry or idle curve
+        if (scene3d.writeFly > 0.01 && !reduceMotion) {
+            for (let i = DRAGON_HIST_MAX - 1; i >= 0; i--) {
+                const d = i * 0.04;
+                const slot = (DRAGON_HIST_MAX - 1 - i) % DRAGON_HIST_MAX;
+                dragon.history[slot].set(7.2 + d * 0.65, 2.2 + Math.sin(d) * 0.4, 1.0);
+                dragon.writeIdx = slot;
+            }
+        } else {
+            for (let i = DRAGON_HIST_MAX - 1; i >= 0; i--) {
+                const pt = figureEightAt(-i * 0.025);
+                const slot = (DRAGON_HIST_MAX - 1 - i) % DRAGON_HIST_MAX;
+                dragon.history[slot].set(pt.x, pt.y, pt.z);
+                dragon.writeIdx = slot;
+            }
         }
         dragon.histLen = DRAGON_HIST_MAX;
         dragon.head.copy(dragon.history[dragon.writeIdx]);
@@ -1438,9 +1756,20 @@
         resampleDragonSpine(DRAGON_LEN);
 
         const updateDragon = (t, dt) => {
-            const aim = figureEightAt(t);
-            dragon.target.set(aim.x, aim.y, aim.z);
-            const chase = 1 - Math.exp(-dt * 4.5);
+            const idleAim = figureEightAt(t);
+            const flyMix = scene3d.writeFly;
+            if (flyMix > 0.01) {
+                const flyAim = dragonWriteAt(scene3d.write, idleAim);
+                dragon.target.set(
+                    idleAim.x + (flyAim.x - idleAim.x) * flyMix,
+                    idleAim.y + (flyAim.y - idleAim.y) * flyMix,
+                    idleAim.z + (flyAim.z - idleAim.z) * flyMix
+                );
+            } else {
+                dragon.target.set(idleAim.x, idleAim.y, idleAim.z);
+            }
+            const rate = flyMix > 0.25 && scene3d.writeShort < 0.5 ? 16.0 : 4.5;
+            const chase = 1 - Math.exp(-dt * rate);
             dragon.head.lerp(dragon.target, chase);
             const last = dragon.history[dragon.writeIdx];
             if (dragon.head.distanceToSquared(last) >= 0.0004) {
@@ -1457,6 +1786,8 @@
             uTime: { value: 0 },
             uStage: { value: 0 },
             uIntro: { value: 1 },
+            uWrite: { value: 0 },
+            uWriteFade: { value: 0 },
             uTwist: { value: 0 },
             uSpin: { value: 0 },
             uOpacity: { value: 1 },
@@ -1485,6 +1816,8 @@
                 attribute vec3 aMono;
                 attribute vec4 aDragon;
                 attribute vec3 aLocal;
+                attribute vec3 aName;
+                attribute float aNameU;
                 attribute vec3 aScatter;
                 attribute float aRand;
                 attribute float aTone;
@@ -1498,6 +1831,8 @@
                 uniform float uTime;
                 uniform float uStage;
                 uniform float uIntro;
+                uniform float uWrite;
+                uniform float uWriteFade;
                 uniform float uTwist;
                 uniform float uSpin;
                 uniform float uSize;
@@ -1620,8 +1955,17 @@
                 }
 
                 void main() {
-                    // Stage 0: procedural Eastern serpent dragon
+                    // Stage 0: procedural Eastern serpent dragon (+ writing name targets during intro)
                     vec3 dp = dragonPos();
+                    if (aNameU >= 0.0 && uWriteFade > 0.001) {
+                        float rel = clamp((uWrite - aNameU) / 0.11, 0.0, 1.0);
+                        float tM = rel - 1.0;
+                        float sBack = 1.70158;
+                        float easeRel = rel <= 0.0 ? 0.0 : 1.0 + (sBack + 1.0) * (tM * tM * tM) + sBack * (tM * tM);
+                        vec3 np = aName;
+                        np.z += sin(uTime * 1.6 + aRand * 18.0) * 0.03;
+                        dp = mix(dp, np, clamp(easeRel, 0.0, 1.2) * uWriteFade);
+                    }
 
                     // Sphere breathes (used at stage 4)
                     vec3 sp = position * (1.0 + 0.05 * sin(uTime * 1.3 + aRand * 25.0));
@@ -1751,6 +2095,7 @@
                         tDiffuse: { value: null },
                         uAberration: { value: 0 },
                         uVignette: { value: 0.22 },
+                        uAdditive: { value: themePalette().mode !== 'light' ? 1 : 0 },
                     },
                     vertexShader: /* glsl */`
                         varying vec2 vUv;
@@ -1763,6 +2108,7 @@
                         uniform sampler2D tDiffuse;
                         uniform float uAberration;
                         uniform float uVignette;
+                        uniform float uAdditive;
                         varying vec2 vUv;
                         void main() {
                             vec2 dir = vUv - 0.5;
@@ -1772,9 +2118,10 @@
                             vec4 gSample = texture2D(tDiffuse, vUv);
                             vec4 bSample = texture2D(tDiffuse, clamp(vUv - offset, 0.0, 1.0));
                             vec3 col = vec3(rSample.r, gSample.g, bSample.b);
-                            float a = max(gSample.a, max(rSample.a, bSample.a));
                             float vig = smoothstep(0.42, 1.05, dist) * uVignette;
                             col *= 1.0 - vig;
+                            float lumAlpha = clamp(max(col.r, max(col.g, col.b)) * 1.8, 0.0, 1.0);
+                            float a = uAdditive > 0.5 ? lumAlpha : max(gSample.a, max(rSample.a, bSample.a));
                             gl_FragColor = vec4(col, a);
                         }
                     `,
@@ -1795,6 +2142,7 @@
             const light = t.mode === 'light';
             uniforms.uLightMode.value = light ? 1 : 0;
             if (bloomPass) bloomPass.enabled = !light;
+            if (postPass) postPass.uniforms.uAdditive.value = light ? 0 : 1;
             material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
             material.needsUpdate = true;
             if (reduceMotion && sceneReady) render(0);
@@ -1874,6 +2222,8 @@
             uniforms.uTime.value = t;
             uniforms.uStage.value = stage;
             uniforms.uIntro.value = scene3d.intro;
+            uniforms.uWrite.value = scene3d.write;
+            uniforms.uWriteFade.value = scene3d.writeFade;
             const twistTarget = Math.max(-1.5, Math.min(1.5, scene3d.velocity * 0.04));
             uniforms.uTwist.value += (twistTarget - uniforms.uTwist.value) * 0.08;
             scene3d.velocity *= 0.92;
@@ -1939,10 +2289,10 @@
         });
 
         sceneReady = true;
-        if (reduceMotion) {
-            render(0);
-            return;
-        }
+        render(reduceMotion ? 0 : performance.now());
+        scene3d.ready = true;
+        if (scene3d.onReady) scene3d.onReady();
+        if (reduceMotion) return;
         // FPS governor: if rolling avg frame time > 22ms for 2s, drop composer -> halve pixel ratio -> hide knot
         let frames = 0;
         let slowTime = 0;
@@ -3024,7 +3374,7 @@
     initLinks();
     initExtras();
     initMotion();
-    setTimeout(() => initScene(), 150);
+    setTimeout(() => initScene(), 0);
     const onNear = (el, fn) => {
         if (!el || !('IntersectionObserver' in window)) { fn(); return; }
         const io = new IntersectionObserver(([e]) => {

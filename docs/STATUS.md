@@ -1,8 +1,8 @@
 # STATUS
 
-Updated: 2026-12-14T13:45:00+05:30
+Updated: 2026-12-14T14:00:00+05:30
 Agent: Antigravity
-Current phase: 10
+Current phase: 11
 
 | Phase | Title | State | Commit | Gate evidence |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Current phase: 10
 | 8 | Hero flowing thread knot (replaces sphere) | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 (dark Indigo, light Paper, and reduced-motion verified; smooth scroll hero->#about `scrollY:960`); screenshots: `scratch/phase8-hero-dark.png`, `scratch/phase8-hero-paper.png`, `scratch/phase8-hero-rm.png`; `script.js:1226` `aThread`, `script.js:1313` `threadPos`, `script.js:1338,1360-1361` stage-0 mix, `script.js:1332-1333` cursor loosen, `script.js:1435,1650-1653` glass knot rescale |
 | 9 | Hero cleanup (remove clutter) | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `Select-String -Path script.js -Pattern TorusKnotGeometry` empty; `http://localhost:5517` console errors: 0, paper theme 1600x900 & scroll 0->400px verified (`floorDisplay: "none"`, `dotsExists: false`, `auroraOpacity: "0.28"`, `footFlexDir: "column"`, no dark shapes over title, `.hero-line` fade/blur at 400px); `index.html` removed `.hero-dots`; `style.css:169-208,619,1368-1371`; `script.js:628-633` `.hero-line` fade/blur, `script.js:1200,1241,1274-1276` stage-0 `aDust` |
 | 10 | Procedural particle dragon (shape + idle) | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900 (`perfLow:false` on both themes); Indigo (`phase10-dragon-indigo.png`) & Paper (`phase10-dragon-paper.png`): Eastern serpent dragon (snout, open jaw, eyes, curved horns, mane, 2 trailing whiskers, 4 paddling limbs w/ claws, dorsal spikes, tail fin) swims lazy figure-eight on right side of hero clear of left text; `script.js:1367-1368` `aDragon`/`aLocal`, `script.js:1465,1506,1566-1615` `uSpine[16]` + `dragonPos`, `script.js:1383-1454` 400-sample `history` + `resampleDragonSpine`, `script.js:1798` `NormalBlending` light switch |
-| 11 | Intro: dragon writes the name | TODO |  |  |
+| 11 | Intro: dragon writes the name | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; First load (`phase11-mid-a.png` mid-write `heroWriting:true, h1Opacity:"0"` shows glowing particle `"Bharath"` + `"Part..."` behind dragon head; `phase11-done-v2.png` post-intro `heroWriting:false, h1Opacity:"1", perfLow:false` shows crisp DOM `<h1>` & full dragon); same-tab reload (`reloadStart.heroWriting:false`, `bpSeen:"1"`) runs 1.2s short version; mid-intro wheel skip (`preSkip.heroWriting:true` -> `postSkip.heroWriting:false, scrollY:141`) skips cleanly; `script.js:1626-1627` `aName`/`aNameU`, `script.js:598-604,1789-1790,2225-2226` `uWrite`/`uWriteFade` tween, `script.js:570-571` `bp-seen`, `script.js:624-644,674-677` `skipIntro`, `style.css:234` `.hero-writing` |
 | 12 | Scroll journey: dragon travels with the site | TODO |  |  |
 | 13 | Fallbacks + performance budget | TODO |  |  |
 
