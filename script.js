@@ -1152,8 +1152,10 @@
 
         const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
         if (lowEnd) root.classList.add('perf-low');
-        const isCompactMode = () => window.innerWidth < 1024 || root.classList.contains('perf-low');
-        const COUNT = (window.innerWidth < 1024 || lowEnd) ? 4000 : 9000;
+        const isMobileViewport = () => window.innerWidth < 1024;
+        const isCompactMode = () => isMobileViewport() || root.classList.contains('perf-low');
+        const isMobile = isMobileViewport();
+        const COUNT = lowEnd ? 2500 : (isMobile ? 4000 : 9000);
         const basePos = new Float32Array(COUNT * 3);
         const mono = new Float32Array(COUNT * 3);
         const dragonAttr = new Float32Array(COUNT * 4);
@@ -1247,14 +1249,14 @@
             order[k] = order[j];
             order[j] = tmp;
         }
-        // Phase 20 budget: body 46%, head 16%, dorsal+tail fins 12%, legs+claws 12%, mane/beard/elbow flames 9%, whiskers 5%
-        const nBody = Math.round(COUNT * 0.46);
+        // Phase 20/21 budget: keep Phase 20 ratios across desktop (9000), mobile (4000, no elbow flames/beard), and perf-low (2500)
+        const nBody = Math.round(COUNT * (isMobile ? 0.48 : 0.46));
         const nDorsalFin = Math.round(COUNT * 0.08);
         const nTailFin = Math.round(COUNT * 0.04);
         const nHeadCore = Math.round(COUNT * 0.16);
-        const nHairHead = Math.round(COUNT * 0.07);
-        const nLegsCore = Math.round(COUNT * 0.12);
-        const nElbowFlames = Math.round(COUNT * 0.02);
+        const nHairHead = Math.round(COUNT * (isMobile ? 0.06 : 0.07));
+        const nLegsCore = Math.round(COUNT * (isMobile ? 0.13 : 0.12));
+        const nElbowFlames = isMobile ? 0 : Math.round(COUNT * 0.02);
         const nWhiskers = Math.max(0, COUNT - nBody - nDorsalFin - nTailFin - nHeadCore - nHairHead - nLegsCore - nElbowFlames);
         const nHead = nHeadCore + nHairHead;
         const nLegs = nLegsCore + nElbowFlames;
@@ -1489,9 +1491,9 @@
                     tone = 0;
                     sz = 1.4;
                 } else {
-                    // 24 mane strands along u = 0..0.12 + 8 tapered beard strands under jaw
+                    // 24 mane strands along u = 0..0.12 + 8 tapered beard strands under jaw (omit beard on <1024px mobile)
                     const hSub = sub - headSdfPts.length - nEyePts;
-                    const isBeard = hSub % 4 === 0;
+                    const isBeard = !isMobile && (hSub % 4 === 0);
                     const s = rng();
                     sz = 0.85 - s * 0.45;
                     if (isBeard) {
@@ -1809,7 +1811,7 @@
 
         const DRAGON_SPINE_N = 16;
         const DRAGON_HIST_MAX = 400;
-        let activeSpineCount = DRAGON_SPINE_N;
+        let activeSpineCount = isCompactMode() ? 12 : DRAGON_SPINE_N;
         let governorLegsOff = false;
         const baseDragonLen = () => (isCompactMode() ? 4.5 : 7.5);
         const dragonSpine = Array.from({ length: DRAGON_SPINE_N }, () => new THREE.Vector3());
@@ -1818,11 +1820,44 @@
         const ptTanPrev = new THREE.Vector3();
         const ptTanCur = new THREE.Vector3();
         const ptAxis = new THREE.Vector3();
+        const idlePtOut = new THREE.Vector3();
+        let desktopIdleCurve = null;
+        let mobileIdleCurve = null;
+        const buildIdleCurves = () => {
+            const xScale = Math.min(1.05, camera.aspect / 1.7);
+            const cx = 3.15 * xScale;
+            // Closed centripetal Catmull-Rom figure-eight path on the right side (even speed via getPointAt)
+            desktopIdleCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(cx, 0.05, 0.75),
+                new THREE.Vector3(cx + 0.98 * xScale, 1.05, 0.42),
+                new THREE.Vector3(cx + 1.28 * xScale, 1.48, -0.08),
+                new THREE.Vector3(cx + 0.85 * xScale, 1.02, -0.58),
+                new THREE.Vector3(cx, -0.05, -0.82),
+                new THREE.Vector3(cx - 0.92 * xScale, -1.08, -0.45),
+                new THREE.Vector3(cx - 1.28 * xScale, -1.46, 0.12),
+                new THREE.Vector3(cx - 0.88 * xScale, -0.96, 0.62),
+            ], true, 'centripetal');
+            mobileIdleCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0.72, 1.55, 0.42),
+                new THREE.Vector3(1.38, 1.92, 0.18),
+                new THREE.Vector3(1.18, 2.02, -0.35),
+                new THREE.Vector3(0.72, 1.55, -0.44),
+                new THREE.Vector3(0.06, 1.15, -0.20),
+                new THREE.Vector3(0.24, 1.08, 0.34),
+            ], true, 'centripetal');
+        };
+        buildIdleCurves();
         const dragon = {
             head: new THREE.Vector3(),
+            prevHead: new THREE.Vector3(),
             target: new THREE.Vector3(),
             filtTarget: new THREE.Vector3(),
             filtVel: new THREE.Vector3(),
+            lookYaw: 0,
+            lookPitch: 0,
+            nextBlinkAt: 4.5,
+            blinkStart: -10,
+            blinkVal: 0,
             history: Array.from({ length: DRAGON_HIST_MAX }, () => new THREE.Vector3()),
             histLen: 0,
             writeIdx: 0,
@@ -1843,20 +1878,10 @@
             cur.set(target.x + (chX + tx) * exp, target.y + (chY + ty) * exp, target.z + (chZ + tz) * exp);
         };
         const figureEightAt = (t) => {
-            if (camera.aspect < 1) {
-                return {
-                    x: 0.72 + Math.sin(t * 0.6) * 0.78,
-                    y: 1.55 + Math.sin(t * 1.15) * 0.48,
-                    z: Math.cos(t * 0.6) * 0.45,
-                };
-            }
-            const xScale = Math.min(1.05, camera.aspect / 1.7);
-            const cx = 3.15 * xScale;
-            return {
-                x: cx + Math.sin(t * 0.55) * 1.35 * xScale,
-                y: -0.15 + Math.sin(t * 1.1) * 1.45,
-                z: Math.cos(t * 0.55) * 0.85,
-            };
+            const curve = camera.aspect < 1 ? mobileIdleCurve : desktopIdleCurve;
+            if (!curve) return idlePtOut.set(3.15, 0, 0);
+            const u = (((t * 0.085) % 1) + 1) % 1;
+            return curve.getPointAt(u, idlePtOut);
         };
         const computeParallelTransport = (nPts) => {
             if (nPts < 2) return;
@@ -1997,7 +2022,7 @@
             }
         } else {
             for (let i = DRAGON_HIST_MAX - 1; i >= 0; i--) {
-                const pt = figureEightAt(-i * 0.025);
+                const pt = figureEightAt(-i * 0.035);
                 const slot = (DRAGON_HIST_MAX - 1 - i) % DRAGON_HIST_MAX;
                 dragon.history[slot].set(pt.x, pt.y, pt.z);
                 dragon.writeIdx = slot;
@@ -2005,6 +2030,7 @@
         }
         dragon.histLen = DRAGON_HIST_MAX;
         dragon.head.copy(dragon.history[dragon.writeIdx]);
+        dragon.prevHead.copy(dragon.head);
         dragon.target.copy(dragon.head);
         dragon.filtTarget.copy(dragon.head);
         resampleDragonSpine(baseDragonLen());
@@ -2213,6 +2239,7 @@
             }
 
             smoothDampVec3(dragon.filtTarget, dragon.target, dragon.filtVel, 0.18, dt);
+            dragon.prevHead.copy(dragon.head);
             const baseRate = flyMix > 0.25 && scene3d.writeShort < 0.5 ? 18.0 : (5.5 + velNorm * 8.0 + scene3d.dash * 8.0);
             const chase = 1 - Math.exp(-dt * baseRate);
             dragon.head.lerp(dragon.filtTarget, chase);
@@ -2226,6 +2253,29 @@
             }
             const curLen = baseDragonLen() * (1 + 0.4 * velNorm + 0.15 * scene3d.dash);
             resampleDragonSpine(curLen);
+
+            // Smooth look offset toward travel direction + near cursor (max 20 deg = 0.349 rad)
+            const dxMove = (dragon.filtTarget.x - dragon.head.x);
+            const dyMove = (dragon.filtTarget.y - dragon.head.y);
+            const cursorWeight = performance.now() - lastMove < 2200 ? 0.22 : 0.0;
+            const rawYaw = Math.atan2(dxMove, 1.4) * 0.28 + pointer.x * cursorWeight;
+            const rawPitch = Math.atan2(dyMove, 1.4) * 0.25 - pointer.ty * cursorWeight;
+            const maxLook = 0.349;
+            const tgtYaw = Math.max(-maxLook, Math.min(maxLook, rawYaw));
+            const tgtPitch = Math.max(-maxLook, Math.min(maxLook, rawPitch));
+            const lookRate = 1 - Math.exp(-dt * 5.0);
+            dragon.lookYaw += (tgtYaw - dragon.lookYaw) * lookRate;
+            dragon.lookPitch += (tgtPitch - dragon.lookPitch) * lookRate;
+
+            // Occasional eye blink (every 4-7 s for 120 ms)
+            if (t >= dragon.nextBlinkAt) {
+                dragon.blinkStart = t;
+                dragon.nextBlinkAt = t + 4.0 + rng() * 3.0;
+            }
+            const blinkElapsed = t - dragon.blinkStart;
+            dragon.blinkVal = (blinkElapsed >= 0 && blinkElapsed <= 0.12)
+                ? Math.sin((blinkElapsed / 0.12) * Math.PI)
+                : 0;
         };
 
         const uniforms = {
@@ -2242,8 +2292,11 @@
             uSpin: { value: 0 },
             uOpacity: { value: 1 },
             uLightMode: { value: 0 },
-            uLegAnim: { value: reduceMotion || isCompactMode() ? 0 : 1 },
-            uSpineMax: { value: DRAGON_SPINE_N - 1 },
+            uLegAnim: { value: reduceMotion || root.classList.contains('perf-low') ? 0 : 1 },
+            uBlink: { value: 0 },
+            uHeadYaw: { value: 0 },
+            uHeadPitch: { value: 0 },
+            uSpineMax: { value: activeSpineCount - 1 },
             uSpine: { value: dragonSpine },
             uSpineN: { value: dragonSpineN },
             uSize: { value: (small ? 3.4 : 3.0) * dpr },
@@ -2293,6 +2346,9 @@
                 uniform float uSize;
                 uniform float uLightMode;
                 uniform float uLegAnim;
+                uniform float uBlink;
+                uniform float uHeadYaw;
+                uniform float uHeadPitch;
                 uniform float uSpineMax;
                 uniform vec3 uSpine[16];
                 uniform vec3 uSpineN[16];
@@ -2413,7 +2469,13 @@
                     vec3 T = normalize(pFwd - pBck + vec3(0.0001, 0.0, 0.0));
                     vec3 N = normalize(rawN - T * dot(rawN, T) + vec3(0.0, 0.0001, 0.0));
                     vec3 B = normalize(cross(T, N));
+                    // Travelling mid-body wave undulation (amplitude 0.12 mid-body, 0 at head)
+                    float waveEnv = sin(clamp((u - 0.06) / 0.94, 0.0, 1.0) * 3.14159);
+                    float bodyWave = sin(u * 16.0 - uTime * 3.2) * 0.12 * waveEnv * uLegAnim;
+                    if (part < 1.5 || part > 2.5) center += B * bodyWave;
                     float r = dragonRadius(u);
+                    // Chest breathing (+/- 1.5% scale)
+                    r *= 1.0 + 0.015 * sin(uTime * 1.45) * exp(-pow((u - 0.24) / 0.16, 2.0)) * uLegAnim;
 
                     if (part < 0.5) {
                         float yEll = cos(ang) < 0.0 ? 0.80 : 1.15;
@@ -2428,11 +2490,23 @@
                         return center + N * h + B * (aLocal.y + finWave);
                     }
                     if (part < 2.5) {
-                        outNormal = normalize((-T) * aNormal.x + B * aNormal.y + N * aNormal.z);
+                        // Smooth head look offset (<= 20 deg toward travel + cursor) + eye blink to 0.1 height
+                        float cy = cos(uHeadYaw);
+                        float sy = sin(uHeadYaw);
+                        vec3 fwdY = normalize((-T) * cy + B * sy);
+                        vec3 rightY = normalize(-(-T) * sy + B * cy);
+                        float cp = cos(uHeadPitch);
+                        float sp = sin(uHeadPitch);
+                        vec3 fwdP = normalize(fwdY * cp + N * sp);
+                        vec3 upP = normalize(-fwdY * sp + N * cp);
+
+                        vec3 hLoc = aLocal;
+                        if (rf > 1.5) hLoc.z = 0.132 + (hLoc.z - 0.132) * mix(1.0, 0.1, uBlink);
+                        outNormal = normalize(fwdP * aNormal.x + rightY * aNormal.y + upP * aNormal.z);
                         bool isHair = rf >= 0.0 && rf <= 1.2;
                         float flare = isHair ? uManeFlare * 0.24 : 0.0;
                         float sway = isHair ? sin(uTime * 3.4 - rf * 4.5 + ang) * 0.06 * rf * uLegAnim * (1.0 + uManeFlare * 0.9) : 0.0;
-                        return center + (-T) * aLocal.x + B * (aLocal.y * (1.0 + flare) + sway) + N * (aLocal.z * (1.0 + flare));
+                        return center + fwdP * hLoc.x + rightY * (hLoc.y * (1.0 + flare) + sway) + upP * (hLoc.z * (1.0 + flare));
                     }
                     if (part < 3.5) {
                         // SDF leg attached to shoulder with diagonal gait rotation + elbow flex & elbow flame tuft
@@ -2459,7 +2533,15 @@
                     }
                     if (part < 4.5) {
                         outNormal = N;
-                        vec3 rootPt = center + (-T) * aLocal.x + B * aLocal.y + N * aLocal.z;
+                        float cy = cos(uHeadYaw);
+                        float sy = sin(uHeadYaw);
+                        vec3 fwdY = normalize((-T) * cy + B * sy);
+                        vec3 rightY = normalize(-(-T) * sy + B * cy);
+                        float cp = cos(uHeadPitch);
+                        float sp = sin(uHeadPitch);
+                        vec3 fwdP = normalize(fwdY * cp + N * sp);
+                        vec3 upP = normalize(-fwdY * sp + N * cp);
+                        vec3 rootPt = center + fwdP * aLocal.x + rightY * aLocal.y + upP * aLocal.z;
                         float s = rf;
                         float side = ang;
                         float lagLat = sin(s * 5.2 - uTime * 3.5) * 0.22 * s * uLegAnim;
@@ -2733,6 +2815,7 @@
             }
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
+            buildIdleCurves();
             buildWaypoints();
             if (reduceMotion) render(0);
         }
@@ -2754,8 +2837,11 @@
             tilt.y += (tilt.ty - tilt.y) * 0.06;
 
             const stage = scene3d.stage;
-            uniforms.uLegAnim.value = (!reduceMotion && !isCompactMode() && !governorLegsOff) ? 1 : 0;
+            uniforms.uLegAnim.value = (!reduceMotion && !root.classList.contains('perf-low') && !governorLegsOff) ? 1 : 0;
             if (!reduceMotion && dt > 0) updateDragon(t, dt);
+            uniforms.uBlink.value = reduceMotion ? 0 : dragon.blinkVal;
+            uniforms.uHeadYaw.value = reduceMotion ? 0 : dragon.lookYaw;
+            uniforms.uHeadPitch.value = reduceMotion ? 0 : dragon.lookPitch;
             uniforms.uTime.value = t;
             uniforms.uRippleTime.value = ripplePhase;
             uniforms.uStage.value = stage;
@@ -2844,7 +2930,7 @@
             syncReduceFade();
             return;
         }
-        // FPS governor: whisker/leg anim off -> 12 spine pts -> drop composer -> halve pixel ratio -> perf-low
+        // FPS governor: (1) hair/fin/leg anim off -> (2) 12 spine pts -> (3) drawRange -30% -> (4) drop composer -> (5) halve DPR + perf-low
         let frames = 0;
         let slowTime = 0;
         let level = 0;
@@ -2875,17 +2961,15 @@
                         uniforms.uSpineMax.value = 11;
                         resampleDragonSpine(baseDragonLen());
                     } else if (level === 3) {
-                        if (!composer) level++;
-                        else dropComposer = true;
-                    }
-                    if (level === 4) {
+                        geometry.setDrawRange(0, Math.floor(COUNT * 0.7));
+                    } else if (level === 4) {
+                        dropComposer = true;
+                    } else if (level >= 5) {
                         activeDpr = Math.max(1, activeDpr * 0.5);
                         renderer.setPixelRatio(activeDpr);
                         renderer.setSize(window.innerWidth, window.innerHeight, false);
                         uniforms.uSize.value = (small ? 3.4 : 3.0) * activeDpr;
-                    } else if (level >= 5) {
                         root.classList.add('perf-low');
-                        geometry.setDrawRange(0, Math.floor(COUNT * 0.55));
                     }
                 }
                 frames = 0;

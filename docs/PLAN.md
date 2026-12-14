@@ -88,3 +88,266 @@ Out of scope: content/copy changes, api/ folder, case-study pages, cv.html, chat
   - Bump `sw.js` cache version so returning visitors get new assets.
 - Output: script.js, style.css, sw.js
 - Gate: G0 + `npx lighthouse http://localhost:5517 --only-categories=performance,accessibility --preset=desktop --output=json --output-path=./lh.json --quiet` -> performance >= 85, accessibility >= 95 (paste the two scores; delete lh.json, do not commit it). Plus citation of the governor and visibilitychange code.
+
+## Phase 8: New hero particle form — "flowing thread knot" (replaces hero sphere)
+- Why: user feedback 2026-12-14: hero particle animation still reads as the old breathing sphere; wants something new. Theme: Tiruppur knitting — threads woven into one fabric (matches About copy).
+- Inputs: script.js `initScene()` (~1045-1330): buffers loop (~1124-1183), geometry attributes (~1185-1193), vertex shader `main()` (~1253-1307), knot mesh (~1335-1361), render loop knot block (~1533).
+- Work:
+  - New attribute `aThread` (vec3: strand index 0..S-1, u in [0,1) along strand, lane jitter). S = 14 strands desktop, 9 on `small`/`perf-low`. Points spread evenly along each strand (`u = j / perStrand + tiny jitter`), not random, so strands read as continuous lines.
+  - Vertex shader: function `vec3 threadPos(vec3 t)`:
+    - Base curve: (2,3) torus knot, `C(s) = ((R + r cos(3s)) cos(2s), (R + r cos(3s)) sin(2s), r sin(3s))`, R ~1.55, r ~0.6, `s = 2π·u`.
+    - Flow: `u' = fract(u + uTime * 0.035 * (0.8 + strandSpeedVariance))` so particles stream along the path forever.
+    - Braid: offset each strand around the curve with a helix: build frame from `T = normalize(C(s+e) - C(s-e))`, `N = normalize(cross(T, vec3(0,0,1)) )` (fallback axis if degenerate), `B = cross(T, N)`; offset = `0.32 * (N cos(φ) + B sin(φ))`, `φ = 2π·strand/S + s * 9.0 + uTime * 0.4`. Strands visibly wind around each other.
+    - Breathing: braid radius pulses `0.32 * (1 + 0.15 sin(uTime*0.8 + strand))`.
+    - Whole form slow rotation via existing `uSpin` on xz + a gentle tilt (rotate yz by 0.35 rad) so the knot reads in 3D.
+  - Use `threadPos` as the stage-0 shape: replace `vec3 p = sp;` with `vec3 p = threadPos(...)` for the first mix only. Stage 4 ("sphere again") keeps `sp` unchanged. Galaxy/wave/ring/mono transitions unchanged.
+  - Thread look: particles on strands get a "comet tail" brightness — `vAlpha *= 0.35 + 0.65 * fract(u' * perStrandSegments)`-style falloff (e.g. 6 bright pulses per strand travelling with the flow). Apply only while `stepW(0.0) < 1` (fade out with the stage).
+  - Cursor: in hero only (`uStage < 0.5`), strands within the existing `uMouse` radius loosen — multiply braid radius by `1 + near * 1.8` instead of only pushing away. Keep existing push for later stages.
+  - Glass knot (Phase 1): set its scale so the particle threads braid AROUND it (same (2,3) parameters, tube inside the braid radius) — the glass knot becomes the core the threads wrap. If the knot mesh is hidden (small/perf-low/reduced motion/governor), threads alone must still look complete.
+  - Intro: existing `uIntro` scatter → threads still works; no change needed beyond confirming.
+  - Reduced motion: static frame (uTime frozen as today) still shows the knot shape clearly.
+- Output: script.js only.
+- Gate: G0 + citations: script.js lines for `aThread` setAttribute, `threadPos` function, the stage-0 mix using `threadPos`, the cursor loosen term, glass-knot rescale. Plus browser check at http://localhost:5517 (or the port printed) after intro: hero shows braided flowing strands, not a sphere (state what you observed; attach screenshot path if your tool saves one). Scroll from hero to About: knot→galaxy transition still smooth, no console errors. Check both a dark theme and `paper` (light) theme.
+
+---
+
+# Hero redesign (Phases 9-12) — "one signature moment"
+
+User feedback 2026-12-14 (after Phase 8, screenshot on paper theme): hero still not impressive. Diagnosis by Claude (verified in browser at 1600x900, paper theme):
+1. Dark blob covering the name on scroll = the Phase-era "name breaks into 3D letters" scatter (script.js ~624-650): letters fly toward the camera at z up to 500 and render as huge dark shapes over the title. Looks broken, not cinematic.
+2. Phase 8 thread knot is thin dotted points; on the light theme it reads as grey noise, and it sits behind the CTA buttons (right column overlap).
+3. Glass knot (Phase 1) not visible in practice; on transparent canvas, `transmission` samples an empty (black/transparent) target, so on light themes glass renders dark/muddy.
+4. Too many competing layers: aurora + dot grid + floor + particles + knot + scatter letters. No single focal point.
+
+Target: a single, high-quality focal object people remember — **a liquid glass blob that refracts the developer's name behind it**, follows the cursor, and on scroll dives the camera through it into the site. Everything else in the hero gets quieter.
+
+Shared rules for 9-12: desktop >= 1024px and not `perf-low` and not `reduceMotion` get the full WebGL hero; everyone else gets the DOM fallback described in Phase 12. The DOM `<h1>` must stay in the document for SEO/screen readers in every mode. No new CDN hosts; three stays 0.160.0.
+
+## Phase 9: Hero cleanup (remove the clutter)
+- Inputs: script.js hero scroll timeline (~618-650), Phase 8 thread stage-0 in shader (~1206-1360), style.css `.hero-bg` (aurora/dots/floor), `.hero-foot` layout.
+- Work:
+  - Delete the 3D char-scatter scroll tween (rotationY/z random). Replace with: on leaving hero, `.hero-line` slides up `yPercent:-30` + `opacity:0` + `filter: blur(8px)` scrubbed, staggered 0.08. No per-char 3D.
+  - Particles in the hero: stage 0 becomes a sparse ambient dust field (large radius shell 6-9 units, low alpha 0.25) instead of the thread knot, so the hero focal object (Phase 10) owns the centre. Keep `threadPos` code but stop using it at stage 0 (remove if unused — no dead code).
+  - Remove the Phase 1 glass torus knot mesh entirely (replaced in Phase 10). Keep RoomEnvironment setup (reused).
+  - `.hero-bg`: keep aurora (opacity -30%), remove `.hero-dots`, keep `.hero-floor` but only on dark themes (`color-scheme: light` -> `display:none`).
+  - Layout: hero right column must be empty space for the blob; CTAs (`.hero-actions`) must not overlap any WebGL focal area — move `.hero-actions` + CV link under `.hero-lede` (left column) on desktop.
+- Output: script.js, style.css, index.html (only if `.hero-actions` must move in DOM — list it in STATUS)
+- Gate: G0 + citations (char scatter tween removed: show the replacement tween lines; stage-0 dust lines; knot mesh code removed: `grep -n TorusKnotGeometry script.js` -> no output). Browser: scroll 0 -> 400px on paper theme, no dark shapes over the title (state observation).
+
+## Phases 10-11 (glass blob) — CANCELLED 2026-12-14
+Replaced by the particle dragon (Phases 10-13 below) at the user's request. Do not implement the glass blob.
+
+---
+
+# Particle dragon (Phases 10-13)
+
+User request 2026-12-14: particles form a dragon; the dragon writes the developer's name; while scrolling, the dragon travels with the website.
+
+Design decisions (Claude):
+- **Eastern serpent dragon** (long body, small legs, whiskers, horns, dorsal spikes). It can be generated in code from a spine curve, so no 3D model download or licence is needed, and a long body reads well as particles and follows a scroll path naturally.
+- **The spine drives everything.** The body is defined by 16 spine points sent as a uniform array; the vertex shader places each particle relative to the spine (Catmull-Rom + frame). The CPU only moves 16 points per frame, which is cheap.
+- **Head leads, body follows.** The head moves along a target path; the spine is the head's recent position history (ring buffer resampled to 16 points by arc length), so the body slithers like a real snake with no extra animation work.
+- **The name stays real text.** The particle name is an animation only; it cross-fades to the DOM `<h1>` (crisp, SEO, screen readers). The DOM h1 is never removed.
+- Existing scroll stages galaxy, wave, ring and sphere (stages 1-4) are **removed**; the dragon replaces them. Stage 5 (BP monogram at #contact, Phase 6) is **kept** as the finale.
+
+Shared rules: full dragon on desktop >= 1024px, not `perf-low`, not `reduceMotion`. The rest is in Phase 13. Particle COUNT stays within today's budget (<= 11000 desktop). No new CDN hosts, no model files.
+
+## Phase 10: Procedural particle dragon (shape + idle animation in the hero)
+- Inputs: script.js `initScene()` buffers/attributes/shader, Phase 9 stage-0 `aDust`.
+- Work:
+  - New attributes: `aDragon` vec4 = (u along body 0=head tip..1=tail tip, angle around body, radial factor 0..1, part id) and `aLocal` vec3 (local offset for head/horn/whisker/leg points in the spine frame).
+  - Budget split (desktop COUNT): body ~62%, dorsal spikes ~8%, head ~14%, 4 legs + claws ~8%, 2 whiskers ~4%, tail flame/fin ~4%.
+  - Body radius profile `r(u)`: head joint 0.30 -> neck 0.22 (u=0.08) -> body 0.34 (u=0.25-0.55) -> taper to 0.03 at tail tip. Particles on the surface with slight inward jitter; belly (angle facing down) uses tone 2 (accent), back uses tone 1.
+  - Dorsal spikes: every 0.025 u, a sawtooth ridge rising 0.18 * r(u) from the back line.
+  - Head (local frame at u=0, pointing along -tangent): snout ellipsoid (0.55 long, 0.22 wide), jaw (slightly open, lower ellipsoid), 2 swept-back horns (curved lines of points, 0.5 long), eyes (2 tight clusters, tone 0, brighter alpha), mane (spiky points behind head).
+  - Legs: 4 small 3-segment limbs at u = 0.22, 0.26, 0.58, 0.62, each ending in 3 claw points; animate a slow paddling swing.
+  - Whiskers: 2 long thin trails from the snout, each 1.4 units, following the snout with lag (sine wave along their length).
+  - Shader: function `vec3 dragonPos()` evaluates spine `uSpine[16]` with centripetal Catmull-Rom at u, builds the frame (T from derivative, N via fixed up vector with fallback, B = T x N), applies radius/angle/local offset. Body ripple: `angle offset + sin(u*18 - uTime*3)*0.04`.
+  - CPU: `dragon` controller object: `head` (vec3), `target` (vec3), `history` ring buffer (e.g. 400 samples), `spine` (16 vec3 resampled each frame by arc length, body length ~7.5 units desktop). Hero idle target path: a lazy figure-eight on the right side of the hero (centre x ~ +3.2, avoid the left text column).
+  - Stage 0 in the hero now = dragon (replaces `aDust` as the stage-0 shape; keep a small share of dust points if they already exist as separate particles, otherwise drop `aDust`; no dead code).
+  - Colour: reuse uC0/uC1/uC2 so it follows the theme. Glow: on light themes AdditiveBlending washes out, so switch `material.blending` to NormalBlending with alpha when `color-scheme` is light (update in `applyTheme` path) so the dragon is clearly visible on paper.
+- Output: script.js
+- Gate: G0 + citations: `aDragon`/`aLocal` setAttribute, `uSpine` uniform + `dragonPos` in shader, history ring buffer + arc-length resample, blending switch for light theme. Browser 1600x900, indigo AND paper themes: a recognisable dragon (head, horns, whiskers, legs, spikes) swims a figure-eight on the right of the hero, not over the text (state observation for both themes; save screenshots outside the repo).
+
+## Phase 11: Intro — the dragon writes the name
+- Inputs: Phase 10 dragon, the existing loader/intro timeline (`intro`, `scene3d.intro`, ~line 560-610), `monoHits` canvas-sampling technique from Phase 6.
+- Work:
+  - Sample "BHARATH" and "PARTHIPAN" from an offscreen canvas in the same font, size and position as the DOM `.hero-line`s (map `getBoundingClientRect()` to world space at z=0 with the camera). These are `aName` target points (third position attribute). About 35% of COUNT; the rest stay in the dragon.
+  - Writing path: for each letter left to right, a stroke path through its sampled points (sorted by x, then a nearest-neighbour walk; good enough, no font outline parsing). Join all letters into one path for the head.
+  - Timeline (about 3.2s, after the loader split): dragon enters from off-screen right, dives to the start of "B", and its head follows the writing path. Uniform `uWrite` 0..1 = how far it has written; each name particle has `aNameU` (its position along the path) and leaves the dragon's tail to settle into its letter point when `uWrite > aNameU` (ease 0.35s, small overshoot). The dragon visibly loses those particles from its tail as it writes, then flies back to its hero figure-eight.
+  - Hand-off: after writing, particle name cross-fades (0.6s) to the DOM h1 (DOM `.hero-line` opacity 0 -> 1 with the existing mask reveal); particle name points then drift back to rejoin the dragon (body returns to full density over 1.2s).
+  - Skip: any scroll, click or key during the intro jumps to the end state immediately. Full intro on the first visit per session (`sessionStorage`); later visits get a 1.2s short version (dragon flies across, name appears by normal reveal).
+  - DOM `<h1>` stays in the document the whole time (opacity only).
+- Output: script.js, style.css (only if a class is needed for the h1 hidden-during-write state)
+- Gate: G0 + citations: `aName`/`aNameU` attributes, `uWrite` uniform and its tween, `sessionStorage` key, skip handler. Browser: first load, the dragon writes the name and the DOM name is visible and crisp afterwards; reload in the same tab shows the short version; scrolling during the intro skips cleanly (state observations).
+
+## Phase 12: Scroll journey — the dragon travels with the site
+- Inputs: Phases 10-11, existing `scene3d` stage tweens (~640-960) and ScrollTriggers per section, `scene3d.velocity`.
+- Work:
+  - Remove stages 1-4 (galaxy/wave/ring/sphere) and their buffers, attributes, shader mixes and tweens. Keep stage 5 = BP monogram at `#contact` (renumber cleanly; no dead code).
+  - Waypoints: one world-space anchor per section, from that section's on-screen layout each refresh (`ScrollTrigger.addEventListener('refresh')`): hero = right figure-eight; About = coils once around the section title; Services = weaves between the stacked cards (S-curve); Experience = flies down along the timeline line; Skills = circles the tag sphere; Projects = flies alongside the horizontal track during the pin (matches track direction); Process = wraps around the card deck; Contact = dives in and dissolves into the BP monogram (existing stage 5 tween drives the mix from dragon to `aMono`).
+  - Scroll progress maps to a position along a CatmullRom path through the waypoints; the head target = that point plus a small idle wander. The canvas is fixed, so convert section anchors to viewport-relative world positions every frame.
+  - Readability: the dragon stays mainly in the side gutters and behind content (canvas z-index 0 already). Extra rule: particles whose screen x falls inside the main text column get alpha x 0.35 (pass the column bounds as a uniform `uTextCol`).
+  - Speed feel: `scene3d.velocity` stretches the body (spacing between history samples up to 1.4x) and speeds up the body ripple; scrolling up makes the dragon turn round and swim back (the path is followed both ways, and the head faces the direction of travel).
+  - Hero exit: as the user leaves the hero, the dragon roars forward (quick 0.4s dash + mane particles flare) and leads into About.
+- Output: script.js
+- Gate: G0 + citations: removed stage buffers (`grep -n "aGalaxy\|aWave\|aRing" script.js` -> no output), waypoint builder + refresh listener, `uTextCol` alpha rule, contact dissolve into `aMono`. Browser: scroll top to bottom and back up on desktop; the dragon follows every section listed, turns round on scroll-up, never blocks reading (alpha drop over text), dissolves into BP at Contact; console errors 0 (state observations per section).
+
+## Phase 13: Fallbacks + performance budget
+- Inputs: Phases 10-12.
+- Work:
+  - Mobile (< 1024px) / `perf-low`: smaller dragon (COUNT 4000, body length 4.5, no whiskers/legs animation), hero idle + name writing kept; scroll journey simplified to the right-edge lane only (no waypoint weaving). No WebGL: DOM-only hero (current fallback).
+  - `reduceMotion`: static dragon pose in the hero (single frame), name shown immediately in the DOM, no journey; the canvas fades out after the hero.
+  - Governor (Phase 7): add levels before "drop composer": (1) whisker/leg animation off, (2) history resample to 12 spine points, then the existing steps.
+  - Pause dragon CPU updates when the tab is hidden (existing loop pause covers render; make sure history/time do not jump; clamp dt).
+  - Lighthouse against the **production build**: `npm run build`, serve `dist/` (e.g. `npx serve dist -l 5600`), desktop preset.
+- Output: script.js, style.css
+- Gate: G0 + Lighthouse on built `dist/`: accessibility >= 95, performance >= 80 (paste scores; if < 80, paste the top 3 TBT/LCP items from the JSON and mark UNVERIFIED, not DONE). Browser at 375x812: dragon visible and smaller, name readable, no console errors.
+
+---
+
+# Realistic dragon (Phases 14-17) — replaces the procedural dragon
+
+User feedback 2026-12-14 (screenshot after Phase 12, paper theme): the procedural dragon looks fake (jagged spikes, flat stick legs, unclear head) and the motion is not smooth. Wants a **realistic** dragon and **smoother** motion.
+
+Diagnosis (Claude): realism cannot come from primitives assembled in code; it needs a real sculpted, rigged, animated 3D model, sampled into particles. Smoothness problems come from (a) the spine-history body (jitter when history samples bunch up), (b) uneven particle density, (c) additive blending on a light background.
+
+Decisions:
+- **Source asset: a rigged, animated GLB dragon, sampled into particles every frame from its skinned pose.** The particles take the real silhouette (wings, neck, head, tail) and real flight animation.
+- **Recommended model** (verified on Sketchfab, 2026-12-14): "Animated Dragon Three Motion Loops" by LasquetiSpice: CC BY 4.0, ~12k vertices, 3 animation loops, GLB 17.5 MB raw (textures not needed; the optimised target is <= 1.5 MB). https://sketchfab.com/3d-models/animated-dragon-three-motion-loops-eca98cf6cd084c1596cecf716e110c29
+  - Backup: "Dragon flying" by NORBERTO-3D: CC BY 4.0, ~6k vertices, 1 flying loop, GLB 9 MB. https://sketchfab.com/3d-models/dragon-flying-78f809b98bbe426e94d4024dc894b206
+  - **The user downloads it** (Sketchfab requires sign-in): download **glTF Binary (.glb)** and save it as `assets-src/dragon-raw.glb` (do not commit the raw file; add `assets-src/` to .gitignore).
+  - **CC BY needs a credit line** on the site (Phase 14).
+- Body shape is now western/winged, as the model is. The scroll journey (Phase 12) is kept, but the dragon now moves as a whole rigid model along the path (position + orientation + banking), not as a spine-following serpent.
+- Procedural dragon code (spine uniforms `uSpine`, `aLocal`, `dragonPos`, history ring buffer) is **removed** in Phase 15. The name-writing intro (Phase 11) and the waypoints and BP finale (Phases 6 and 12) are **kept** and adapted.
+- Phase 13 (procedural fallbacks) is **superseded by Phase 17**. Antigravity: if Phase 13 has uncommitted work, commit it as `wip: phase-13` before starting Phase 14, then mark Phase 13 SUPERSEDED in STATUS.
+
+Prerequisite (user, before Phase 14): `assets-src/dragon-raw.glb` exists. If it is missing, Antigravity sets Phase 14 BLOCKED with the reason "waiting for model file" and stops.
+
+## Phase 14: Model pipeline — optimise, load, credit
+- Inputs: `assets-src/dragon-raw.glb` (user supplied), index.html (importmap, footer), build.mjs `COPY` list.
+- Work:
+  - Optimise with gltf-transform (dev-time only, via `npx`; do not add it as a runtime dependency): remove textures/materials/UVs (particles don't use them), weld, simplify only if > 15k vertices, meshopt-compress, keep skin and all animations. Output `public/models/dragon.glb`. Write the exact commands used into STATUS "Env / run notes".
+  - `.gitignore`: add `assets-src/`.
+  - Loader: `GLTFLoader` + `MeshoptDecoder` from `three/addons/loaders/GLTFLoader.js` and `three/addons/libs/meshopt_decoder.module.js` (same jsdelivr three@0.160.0 via the importmap). Load **after** the loader animation starts, never blocking first paint. Log nothing in production.
+  - Find the SkinnedMesh, its skeleton, the animation clips (names written to STATUS), and the head bone (name contains "head", case-insensitive; else the bone furthest along the neck chain; record the chosen bone name in STATUS).
+  - Credit: footer line `Dragon model: "<model name>" by <author> (CC BY 4.0)`, both names linked to their Sketchfab pages, styled like the existing footer small text. Also add a "Credits" section to README.md.
+  - sw.js: `public/models/dragon.glb` cached cache-first (bump VERSION).
+- Output: public/models/dragon.glb, .gitignore, index.html, script.js, sw.js, README.md
+- Gate: G0 + `ls -l public/models/dragon.glb` -> size <= 1.5 MB (paste the size) + citations: loader import lines, head-bone finder, footer credit line. Browser: Network tab shows dragon.glb 200; console errors 0; STATUS lists the clip names and the head bone name.
+
+## Phase 15: Skinned particle dragon (realistic shape + shading)
+- Inputs: Phase 14 loaded model, `initScene()` particle system, Phase 11 name-writing, Phase 12 journey.
+- Work:
+  - **Sampling once at load:** area-weighted random surface samples over the mesh triangles (`MeshSurfaceSampler`-style but store per particle: triangle vertex indices `i0,i1,i2` and barycentric `b0,b1,b2`). Count: desktop dragon particles = COUNT minus name/BP-only particles (keep the total <= 11000). Add ~6% extra samples on the head/eyes/horns region (triangles whose vertices are weighted mostly to the head bone), so the face reads clearly.
+  - **Every frame:** `mixer.update(dt)`; keep the SkinnedMesh `visible = false` but update its skeleton (`skinnedMesh.skeleton.update()`, `updateMatrixWorld`). Compute skinned positions **per mesh vertex once** into a Float32Array via `skinnedMesh.applyBoneTransform(i, v)` (three r160 API), then each particle = barycentric mix of its 3 vertices. Write into a dynamic attribute `aDragon` (`setUsage(THREE.DynamicDrawUsage)`, `needsUpdate = true`). Time budget: <= 2.5 ms/frame on desktop; measure and paste avg ms in STATUS.
+  - **Shading for realism:** per-vertex skinned normals (transform the normal with the same bone blend, or approximate as the normalized cross of the skinned triangle edges per particle). Shader colour = theme tones lit by `max(dot(N, L), 0)` with a key light from upper-left, plus a fresnel rim (`pow(1 - |dot(N, V)|, 2.5)`) in accent. Belly darker, wing membranes (triangles weighted to wing bones) slightly transparent (alpha x 0.6), eyes = 2 small bright accent clusters at the head bone's local eye positions (find them visually and record the offsets in STATUS).
+  - **Particle look:** soft round sprite (smoothstep falloff), size attenuation with clamp, very small size jitter (+/- 15%; no huge outliers). Blending: AdditiveBlending on dark themes, NormalBlending + premultiplied alpha on light themes (keep the Phase 10 theme switch).
+  - **Remove procedural dragon:** delete `uSpine`/`uSpineMax`, `aLocal`, `dragonPos`, spine history/resampling, and the part-id logic. `grep -n "uSpine\|aLocal\|dragonPos" script.js` must be empty.
+  - **Adapt Phase 11 writing:** the head bone's world position must follow the writing path; achieve this by moving the whole model root so that (root + head-bone offset) = path point, with the body trailing (orientation from the path tangent). Name particles still leave from the tail region (triangles weighted to the tail bones).
+- Output: script.js
+- Gate: G0 + citations: barycentric sampling arrays, per-frame `applyBoneTransform` loop, `DynamicDrawUsage`, lighting + rim in the shader, removal grep empty. Paste avg skinning ms. Browser 1600x900 on indigo AND paper themes: the dragon is clearly recognisable (wings, head with horns, tail), shaded in 3D, flapping (state observation; save screenshots outside the repo).
+
+## Phase 16: Smooth motion — flight controller
+- Inputs: Phase 15, Phase 12 waypoint path, Lenis, `scene3d.velocity`.
+- Work:
+  - **Position:** the dragon root follows its target with a critically damped spring (`smoothDamp`, smoothTime 0.35 s hero idle / 0.55 s scroll journey); never set position directly from scroll, so scroll jumps and anchor clicks never teleport it.
+  - **Orientation:** face the velocity direction with quaternion slerp (rate about 4/s); bank (roll) proportional to turn rate, clamped at +/- 35 degrees and smoothed; pitch follows vertical velocity, clamped +/- 25 degrees.
+  - **Animation blending:** pick clips by speed: hover/idle loop when nearly still, glide when cruising, flap when fast or climbing; `crossFadeTo` 0.5 s; `timeScale` 0.8-1.4 mapped to speed. Use the clip names recorded in Phase 14.
+  - **Time step:** clamp dt to <= 1/30 s; after the tab was hidden, reset the spring velocity so it doesn't lurch.
+  - **Hero idle path:** a smooth figure-eight from a closed CatmullRomCurve3 (centripetal), with arc-length parameterisation, so speed is even.
+  - **Journey:** the Phase 12 waypoints become CatmullRom control points; scroll progress -> arc-length u -> target point, then through the spring. Scrolling up turns the dragon round smoothly via the orientation slerp (no flips).
+  - **Particle stability:** no per-frame random jitter in positions (any shimmer comes from alpha only).
+  - Keep the reading-column alpha rule (`uTextCol`) and the Contact dissolve into the BP monogram.
+- Output: script.js
+- Gate: G0 + citations: smoothDamp function, slerp + bank clamp, clip crossfade by speed, dt clamp. Browser: (a) record the per-frame delta of the root position over 3 s of hero idle with `performance.now()` sampling, and paste max/avg step (expect no step > 3x avg); (b) scroll top -> bottom -> top: no teleports, no orientation flips, smooth banking (state observation). Console errors 0.
+
+## Phase 17: Fallbacks + performance budget (replaces Phase 13)
+- Inputs: Phases 14-16.
+- Work:
+  - Mobile (< 1024px): load the same GLB, sample 3500 particles, update skinning at 30 fps (every other frame), right-edge lane only for the journey, name writing kept.
+  - `perf-low`: 2500 particles, skinning at 20 fps, no journey (dragon stays in the hero, then fades).
+  - `reduceMotion`: one static pose (mixer at a nice frame of the glide clip), no writing (DOM name shown at once), no journey.
+  - No WebGL or model load failure: the DOM hero still works; the canvas is removed (existing fallback). Model load failure must not throw uncaught errors.
+  - Governor (Phase 7): levels in order: skinning at 30 fps -> particle drawRange -40% -> drop composer -> halve DPR.
+  - Lighthouse against the **production build** (`npm run build`, serve `dist/` e.g. `npx serve dist -l 5600`), desktop preset. The GLB must not delay LCP (lazy, after first paint).
+- Output: script.js, style.css
+- Gate: G0 + Lighthouse on `dist/`: accessibility >= 95, performance >= 80 (paste scores; if < 80, paste the top 3 TBT/LCP items and mark UNVERIFIED, not DONE). Browser 375x812: dragon visible and smooth, name readable, console errors 0. Block the GLB in devtools (or rename it temporarily): site still works, no uncaught errors.
+
+---
+
+# Phases 14-17 (model-based dragon): DEFERRED 2026-12-14
+The user could not download the model from Sketchfab and chose to refine the existing procedural dragon instead. Do not start Phases 14-17. Keep their text: they can resume if `assets-src/dragon-raw.glb` is supplied later.
+
+# Refined procedural dragon (Phases 18-21)
+
+User request 2026-12-14: keep the particle dragon built in code (Phases 10-12) but make it more refined and much more dragon-like.
+
+Problems seen in the user's screenshot after Phase 12 (paper theme), with their causes in the current code:
+| Problem | Cause (script.js) |
+|---|---|
+| Body looks like a flat ribbon with a hard orange belly stripe | body samples are random `ang` per particle (~1260-1272) with a binary tone split on `cos(ang) < -0.15`, no lighting |
+| Blue "dashes" sticking out of the back | spikes (part 1) are short line segments in steps of 0.025 u, not fin shapes |
+| Head is unreadable | head built from a few loose ellipsoid patches in `aLocal` (~1288+); no skull, brow, jaw or nostril structure |
+| Legs are flat sticks | part 3 = straight offsets; no upper/lower leg, no claws |
+| Tail is a round blob | part 5 = random cloud |
+| Twisting / jerky motion | frame uses a fixed up-vector with a hard switch at `abs(T.y) < 0.92` (~2069): the frame flips when the body turns vertical; spine = raw history samples, no smoothing |
+| Uneven, noisy look | random placement, uniform sizes, 3 random tones |
+
+Target look: an eastern long dragon in the style of classical scroll paintings — a sinuous scaled body with belly plates, a flowing dorsal fin, a proper head (antler horns, brow ridges, long snout, open jaw with fangs, glowing eyes, whiskers, beard, mane), four legs with claws and elbow flames, and a flame-like tail fin. Particles should read as **a lit 3D sculpture**, not a cloud.
+
+Shared rules for 18-21: keep the part-id scheme and the attributes `aDragon`/`aLocal` (extend them; add new attributes only if needed and list them). Keep Phase 11 writing, the Phase 12 journey, the BP finale and the theme colours (uC0/uC1/uC2 + accent). Total particles stay <= 11000 on desktop. Deterministic sampling: use a seeded PRNG (mulberry32) so the dragon looks the same on every load.
+
+## Phase 18: Smooth spine + body surface, scales, lighting
+- Inputs: script.js dragon controller (~1595-1715, ~1920-1930), shader `dragonPos()` (~2055-2110), body sampling (~1260).
+- Work:
+  - **Smooth spine:** low-pass the head target with smoothDamp (smoothTime 0.18 s) before writing it to history; after arc-length resampling to 16 points, apply 2 passes of Laplacian smoothing (`p[i] = 0.25 p[i-1] + 0.5 p[i] + 0.25 p[i+1]`, ends fixed). Clamp dt <= 1/30.
+  - **Twist-free frames:** compute **parallel-transport frames** on the CPU for the 16 spine points each frame (start N from the previous frame's N[0] for continuity across frames), and pass `uSpineN[16]` uniforms; the shader interpolates N with the same Catmull-Rom weights and re-orthogonalises it against T. Delete the `upRef` switch.
+  - **Body cross-section:** an ellipse (height 1.15 x width), with a flatter belly. Place body particles on a **stratified grid** (rings along u x slots around the angle, each jittered by up to 35% of the cell) instead of random `ang`, so density is even.
+  - **Scales:** per particle, brightness modulation from an offset-row scale pattern (`row = floor(u*140)`, `col = floor(ang*9/(2π) + 0.5*mod(row,2))`, brightness = 0.75 + 0.25 * scale-edge falloff), giving visible overlapping scales.
+  - **Belly plates:** the underside arc (about 70 degrees) gets segmented plates (`fract(u*60)` bands with a darker gap); colour = accent mixed 35% with text colour. No hard stripe edge: blend across 15 degrees.
+  - **Lighting in the shader:** outward normal `n = normalize(N*cos(ang)*1.15 + B*sin(ang))`; key light from the upper-left camera side; `lit = 0.35 + 0.65*max(dot(n, L), 0)`; fresnel rim in accent `pow(1 - abs(dot(n, viewDir)), 2.2) * 0.6`. Particles facing away get alpha x 0.55 (the silhouette reads, the back is not muddy).
+  - Body radius profile retuned: a smooth bell from neck to tail, max at u ~0.35, with a gentle swell at the shoulders (u 0.22) and hips (u 0.6).
+- Output: script.js
+- Gate: G0 + citations: smoothDamp on the head target, Laplacian pass, parallel-transport loop + `uSpineN`, removal of `upRef` (`grep -n "upRef" script.js` -> empty), stratified body sampling, scale pattern, lighting + rim. Browser 1600x900 indigo + paper: 10 s of idle, no frame flip or twist jumps (state observation); body looks round, scaled and lit.
+
+## Phase 19: Head anatomy (SDF-sampled)
+- Inputs: Phase 18, head part (part 2) sampling and shader branch.
+- Work:
+  - Build the head as a **signed distance function** (in JS, at load) from smooth-unioned primitives (`smin` with k 0.08-0.15) in head-local coordinates (x forward along the snout):
+    - cranium (ellipsoid), long snout (tapered capsule), nose bulb with 2 nostril dimples (smooth subtraction), brow ridges (2 capsules over the eyes), cheekbones, upper lip line;
+    - lower jaw, open ~18 degrees (rotated capsule), 4 fangs (small tapered cones, upper and lower), tongue (thin capsule, accent);
+    - 2 eyes: spheres set into sockets; these particles use the brightest accent tone with alpha 1 and +40% size (glow);
+    - 2 **antler horns**: a chain of 3 tapered capsules per horn, swept back, with 1 side branch each;
+    - cheek frills / ear fins: thin flat ellipsoids flared back.
+  - **Surface sampling:** rejection plus projection: random points in the head's bounding box -> `p -= sdf(p) * grad(p)` (2 iterations, central-difference gradient) -> keep if `|sdf| < 0.006`. Store each point plus its normal (gradient) in `aLocal` plus a new attribute `aNormal` (vec3) for lighting. Budget ~16% of the dragon particles; deterministic seed.
+  - **Hair parts** (not SDF, strand-sampled): mane = 24 flowing strands from the back of the skull along the neck (u 0-0.12), beard = 8 strands under the jaw, both tapering; animate with a lagged sine sway (reuse `uManeFlare`).
+  - The shader applies the head-local -> spine-frame transform with the Phase 18 frames, and uses `aNormal` for the lighting from Phase 18.
+- Output: script.js
+- Gate: G0 + citations: SDF primitives + `smin`, projection sampling loop, `aNormal` attribute, eye glow branch. Browser: a close look at the head on indigo + paper (zoom the screenshot): the snout, open jaw with fangs, eyes, brow and antler horns are clearly identifiable (state observation; save screenshots outside the repo).
+
+## Phase 20: Limbs, claws, fins, whiskers, tail, particle sizing
+- Inputs: Phases 18-19, parts 1 (spikes), 3 (legs), 4 (whiskers), 5 (tail).
+- Work:
+  - **Dorsal fin (replaces the spikes):** a continuous membrane along the back from u 0.1 to 0.92: height profile = sawtooth of tapered points (about 34 points along the body) with filled membrane between them (particles fill the triangle area, densest at the edge), soft wave ripple travelling tail-ward. Colour accent, alpha 0.8.
+  - **Legs (4):** an SDF-sampled leg in leg-local space: upper leg (thick capsule) -> elbow -> forearm -> foot pad -> **4 curved claws** (tapered capsule chains, 3 forward + 1 back), plus an elbow flame tuft (5 short flame strands). Animate by rotating the leg-local points around the shoulder joint (single rotation per leg + a smaller elbow bend), phase-offset diagonally (front-left with back-right) like a swimming/walking gait.
+  - **Whiskers:** 2 long barbels from the upper lip (length 1.6) as dense strands with per-point size tapering from 1.0 to 0.35; follow-through motion (lagged sine along length).
+  - **Tail:** a flame-shaped tail fin made of ~14 curved strands fanning from u 0.94-1.0, plus a matching ventral tail fin; flowing sway.
+  - **New attribute `aSize`** (per-particle size multiplier): body 1.0, scale highlights 1.1, fin edges 0.8, hair/whisker tips 0.35-0.6, eyes 1.4. Remove the random `0.55 + aRand*0.9` size range for dragon particles (keep it for the name/BP particles only).
+  - Re-budget (desktop, of the dragon particles): body 46%, head 16%, dorsal + tail fins 12%, legs + claws 12%, mane/beard/elbow flames 9%, whiskers 5%.
+- Output: script.js
+- Gate: G0 + citations: fin membrane sampling, leg SDF + claw chains, gait rotation, `aSize` attribute + shader use, the new budget constants. Browser on indigo + paper: legs show claws; fins read as membranes, not dashes; the tail is a flowing flame fin (state observation); console errors 0.
+
+## Phase 21: Motion polish + fallbacks + performance (replaces Phases 13/17)
+- Inputs: Phases 18-20, Phase 12 journey, Phase 7 governor.
+- Work:
+  - **Motion polish:** body undulation as a travelling wave (amplitude 0.12 at the mid-body, 0 at the head, so the head stays steady); head looks slightly toward its direction of travel and toward the cursor when it's near (max 20 degrees, smoothed); breathing (scale 1 +/- 0.015 on the chest region); a blink every 4-7 s (eye particles scale y to 0.1 for 120 ms).
+  - **Hero idle path:** a closed centripetal CatmullRom with arc-length parameterisation (even speed), on the right side.
+  - **Mobile (< 1024px):** 4000 particles with the same budget ratios, 12 spine points, no elbow flames/beard; journey on the right-edge lane only.
+  - `perf-low`: 2500 particles, no gait animation, fins static.
+  - `reduceMotion`: a single pleasing static pose, name shown at once, no journey.
+  - Governor levels in order: disable hair/fin animation -> 12 spine points -> drawRange -30% -> drop composer -> halve DPR.
+  - Delete the stray `lh.json` from the repo root and add `lh.json` to .gitignore.
+  - Lighthouse against the **production build** (`npm run build`, serve `dist/` e.g. `npx serve dist -l 5600`), desktop preset.
+- Output: script.js, .gitignore
+- Gate: G0 + Lighthouse on `dist/`: accessibility >= 95, performance >= 80 (paste scores; if < 80, paste the top 3 TBT/LCP items and mark UNVERIFIED, not DONE). Smoothness check: sample the head position for 3 s of idle and paste max/avg per-frame step (expect no step > 3x avg). Browser 375x812: dragon recognisable, console errors 0.
