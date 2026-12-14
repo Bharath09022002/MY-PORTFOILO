@@ -1123,6 +1123,9 @@
         // Hero glass thread knot (desktop, capable hardware, motion enabled)
         let knotMesh = null;
         let knotMat = null;
+        let composer = null;
+        let bloomPass = null;
+        let postPass = null;
         if (!(small || root.classList.contains('perf-low') || reduceMotion)) {
             try {
                 const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
@@ -1150,6 +1153,74 @@
                 knotMesh.renderOrder = 1;
                 scene.add(knotMesh);
             } catch (err) { /* RoomEnvironment optional; particle scene still runs */ }
+
+            try {
+                const [
+                    { EffectComposer },
+                    { RenderPass },
+                    { UnrealBloomPass },
+                    { ShaderPass },
+                ] = await Promise.all([
+                    import('three/addons/postprocessing/EffectComposer.js'),
+                    import('three/addons/postprocessing/RenderPass.js'),
+                    import('three/addons/postprocessing/UnrealBloomPass.js'),
+                    import('three/addons/postprocessing/ShaderPass.js'),
+                ]);
+                composer = new EffectComposer(renderer);
+                composer.setPixelRatio(dpr);
+                composer.setSize(window.innerWidth, window.innerHeight);
+
+                const renderPass = new RenderPass(scene, camera);
+                renderPass.clearAlpha = 0;
+                composer.addPass(renderPass);
+
+                bloomPass = new UnrealBloomPass(
+                    new THREE.Vector2(window.innerWidth, window.innerHeight),
+                    0.58,
+                    0.42,
+                    0.22
+                );
+                composer.addPass(bloomPass);
+
+                postPass = new ShaderPass({
+                    uniforms: {
+                        tDiffuse: { value: null },
+                        uAberration: { value: 0 },
+                        uVignette: { value: 0.22 },
+                    },
+                    vertexShader: /* glsl */`
+                        varying vec2 vUv;
+                        void main() {
+                            vUv = uv;
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        }
+                    `,
+                    fragmentShader: /* glsl */`
+                        uniform sampler2D tDiffuse;
+                        uniform float uAberration;
+                        uniform float uVignette;
+                        varying vec2 vUv;
+                        void main() {
+                            vec2 dir = vUv - 0.5;
+                            float dist = length(dir);
+                            vec2 offset = dir * uAberration * (0.35 + dist);
+                            vec4 rSample = texture2D(tDiffuse, clamp(vUv + offset, 0.0, 1.0));
+                            vec4 gSample = texture2D(tDiffuse, vUv);
+                            vec4 bSample = texture2D(tDiffuse, clamp(vUv - offset, 0.0, 1.0));
+                            vec3 col = vec3(rSample.r, gSample.g, bSample.b);
+                            float a = max(gSample.a, max(rSample.a, bSample.a));
+                            float vig = smoothstep(0.42, 1.05, dist) * uVignette;
+                            col *= 1.0 - vig;
+                            gl_FragColor = vec4(col, a);
+                        }
+                    `,
+                });
+                composer.addPass(postPass);
+            } catch (err) {
+                composer = null;
+                bloomPass = null;
+                postPass = null;
+            }
         }
 
         let sceneReady = false;
@@ -1159,6 +1230,7 @@
             uniforms.uC2.value.set(t.p2);
             if (knotMat) knotMat.attenuationColor.set(t.accent);
             const light = t.mode === 'light';
+            if (bloomPass) bloomPass.enabled = !light;
             material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
             material.needsUpdate = true;
             if (reduceMotion && sceneReady) render(0);
@@ -1206,8 +1278,16 @@
         }
 
         function resize() {
-            renderer.setSize(window.innerWidth, window.innerHeight, false);
-            camera.aspect = window.innerWidth / window.innerHeight;
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const nextDpr = root.classList.contains('perf-low') ? 1 : Math.min(window.devicePixelRatio, w < 768 ? 1.5 : 2);
+            renderer.setPixelRatio(nextDpr);
+            renderer.setSize(w, h, false);
+            if (composer) {
+                composer.setPixelRatio(nextDpr);
+                composer.setSize(w, h);
+            }
+            camera.aspect = w / h;
             camera.updateProjectionMatrix();
             if (reduceMotion) render(0);
         }
@@ -1277,7 +1357,19 @@
                 }
             }
 
-            renderer.render(scene, camera);
+            if (postPass) {
+                const splitTarget = Math.min(0.018, Math.abs(scene3d.velocity) * 0.0012);
+                postPass.uniforms.uAberration.value += (splitTarget - postPass.uniforms.uAberration.value) * 0.14;
+                if (postPass.uniforms.uAberration.value < 0.0001 && splitTarget === 0) {
+                    postPass.uniforms.uAberration.value = 0;
+                }
+            }
+
+            if (composer && !(window.innerWidth < 768 || root.classList.contains('perf-low'))) {
+                composer.render();
+            } else {
+                renderer.render(scene, camera);
+            }
         }
 
         // Click or tap on empty space sends a shockwave through the particles
@@ -1320,6 +1412,10 @@
                     if (level === 1) {
                         renderer.setPixelRatio(1);
                         renderer.setSize(window.innerWidth, window.innerHeight, false);
+                        if (composer) {
+                            composer.setPixelRatio(1);
+                            composer.setSize(window.innerWidth, window.innerHeight);
+                        }
                         uniforms.uSize.value = small ? 3.4 : 3.0;
                     } else {
                         geometry.setDrawRange(0, Math.floor(COUNT * 0.55));

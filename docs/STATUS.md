@@ -1,13 +1,13 @@
 # STATUS
 
-Updated: 2026-12-14T10:50:00+05:30
+Updated: 2026-12-14T11:02:00+05:30
 Agent: Antigravity
-Current phase: 2
+Current phase: 3
 
 | Phase | Title | State | Commit | Gate evidence |
 |---|---|---|---|---|
-| 1 | Import map + hero 3D thread knot | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 (default & 1440x900 perfLow:false); `index.html:73` importmap; `script.js:1126` guard, `script.js:1128` `RoomEnvironment`, `script.js:1133` `TorusKnotGeometry`, `script.js:1134` `MeshPhysicalMaterial` |
-| 2 | Bloom + velocity chromatic aberration | TODO |  |  |
+| 1 | Import map + hero 3D thread knot | DONE | 471a2a7 | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 (default & 1440x900 perfLow:false); `index.html:73` importmap; `script.js:1126` guard, `script.js:1128` `RoomEnvironment`, `script.js:1133` `TorusKnotGeometry`, `script.js:1134` `MeshPhysicalMaterial` |
+| 2 | Bloom + velocity chromatic aberration | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0, cornerRGBA `[0,0,0,0]` (alpha preserved), fallback verified; `script.js:1177` `UnrealBloomPass`, `script.js:1188,1361-1365` `uAberration` tied to `scene3d.velocity`, `script.js:1368-1372` composer fallback |
 | 3 | Projects coverflow + section clip reveals | TODO |  |  |
 | 4 | Skills 3D tag sphere | TODO |  |  |
 | 5 | Process pinned 3D card deck | TODO |  |  |
