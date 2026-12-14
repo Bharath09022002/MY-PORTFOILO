@@ -1227,11 +1227,20 @@
             tones[i] = p < 0.22 ? 0 : p < 0.8 ? 1 : 2;
         }
 
-        // Phase 10: Procedural Eastern serpent dragon attribute assignment (interleaved so drawRange thinning keeps all parts)
+        // Phase 18: Deterministic PRNG so dragon geometry is identical on every load
+        const mulberry32 = (seed) => () => {
+            let t = (seed += 0x6D2B79F5);
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        const rng = mulberry32(20261214);
+
+        // Phase 10/18: Procedural Eastern serpent dragon attribute assignment (interleaved so drawRange thinning keeps all parts)
         const order = new Uint16Array(COUNT);
         for (let i = 0; i < COUNT; i++) order[i] = i;
         for (let k = COUNT - 1; k > 0; k--) {
-            const j = Math.floor(Math.random() * (k + 1));
+            const j = Math.floor(rng() * (k + 1));
             const tmp = order[k];
             order[k] = order[j];
             order[j] = tmp;
@@ -1253,24 +1262,30 @@
             { u: 0.58, side: 1 },
             { u: 0.62, side: -1 },
         ];
+        const bodyCols = 14;
+        const bodyRings = Math.max(1, Math.ceil(nBody / bodyCols));
+        const duCell = 0.94 / bodyRings;
+        const daCell = (Math.PI * 2) / bodyCols;
 
         for (let slot = 0; slot < COUNT; slot++) {
             const idx = order[slot];
             const i3 = idx * 3;
             const i4 = idx * 4;
             if (slot < nBody) {
-                const t = slot / Math.max(1, nBody - 1);
-                const u = 0.03 + t * 0.95;
-                const ang = Math.random() * Math.PI * 2;
-                const rf = 0.84 + Math.random() * 0.18;
+                // Stratified grid along u x angle with up to 35% half-cell jitter
+                const ringIdx = Math.floor(slot / bodyCols);
+                const colIdx = slot % bodyCols;
+                const u = Math.min(0.98, Math.max(0.02, 0.03 + (ringIdx + 0.5 + (rng() - 0.5) * 0.7) * duCell));
+                const ang = ((colIdx + (ringIdx % 2) * 0.5 + (rng() - 0.5) * 0.7) * daCell) % (Math.PI * 2);
+                const rf = 0.96 + (rng() - 0.5) * 0.08;
                 dragonAttr[i4] = u;
-                dragonAttr[i4 + 1] = ang;
+                dragonAttr[i4 + 1] = ang < 0 ? ang + Math.PI * 2 : ang;
                 dragonAttr[i4 + 2] = rf;
                 dragonAttr[i4 + 3] = 0;
                 localAttr[i3] = 0;
                 localAttr[i3 + 1] = 0;
                 localAttr[i3 + 2] = 0;
-                tones[idx] = Math.cos(ang) < -0.15 ? 2 : 1;
+                tones[idx] = 1;
             } else if (slot < cSpikes) {
                 const t = (slot - nBody) / Math.max(1, nSpikes - 1);
                 const step = Math.round((0.06 + t * 0.88) / 0.025) * 0.025;
@@ -1598,13 +1613,34 @@
         let governorLegsOff = false;
         const baseDragonLen = () => (isCompactMode() ? 4.5 : 7.5);
         const dragonSpine = Array.from({ length: DRAGON_SPINE_N }, () => new THREE.Vector3());
+        const dragonSpineN = Array.from({ length: DRAGON_SPINE_N }, () => new THREE.Vector3(0, 1, 0));
+        const spineSmoothScratch = Array.from({ length: DRAGON_SPINE_N }, () => new THREE.Vector3());
+        const ptTanPrev = new THREE.Vector3();
+        const ptTanCur = new THREE.Vector3();
+        const ptAxis = new THREE.Vector3();
         const dragon = {
             head: new THREE.Vector3(),
             target: new THREE.Vector3(),
+            filtTarget: new THREE.Vector3(),
+            filtVel: new THREE.Vector3(),
             history: Array.from({ length: DRAGON_HIST_MAX }, () => new THREE.Vector3()),
             histLen: 0,
             writeIdx: 0,
             spine: dragonSpine,
+            spineN: dragonSpineN,
+        };
+        const smoothDampVec3 = (cur, target, vel, smoothTime, dt) => {
+            const omega = 2 / Math.max(0.001, smoothTime);
+            const x = omega * dt;
+            const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+            const chX = cur.x - target.x;
+            const chY = cur.y - target.y;
+            const chZ = cur.z - target.z;
+            const tx = (vel.x + omega * chX) * dt;
+            const ty = (vel.y + omega * chY) * dt;
+            const tz = (vel.z + omega * chZ) * dt;
+            vel.set((vel.x - omega * tx) * exp, (vel.y - omega * ty) * exp, (vel.z - omega * tz) * exp);
+            cur.set(target.x + (chX + tx) * exp, target.y + (chY + ty) * exp, target.z + (chZ + tz) * exp);
         };
         const figureEightAt = (t) => {
             if (camera.aspect < 1) {
@@ -1621,6 +1657,48 @@
                 y: -0.15 + Math.sin(t * 1.1) * 1.45,
                 z: Math.cos(t * 0.55) * 0.85,
             };
+        };
+        const computeParallelTransport = (nPts) => {
+            if (nPts < 2) return;
+            ptTanPrev.subVectors(dragonSpine[1], dragonSpine[0]);
+            if (ptTanPrev.lengthSq() < 1e-8) ptTanPrev.set(1, 0, 0);
+            else ptTanPrev.normalize();
+
+            // Project previous frame's N[0] orthogonal to T[0] so orientation persists smoothly
+            const n0 = dragonSpineN[0];
+            n0.addScaledVector(ptTanPrev, -n0.dot(ptTanPrev));
+            if (n0.lengthSq() < 1e-6) {
+                n0.set(0, 1, 0);
+                n0.addScaledVector(ptTanPrev, -n0.dot(ptTanPrev));
+                if (n0.lengthSq() < 1e-6) {
+                    n0.set(0, 0, 1);
+                    n0.addScaledVector(ptTanPrev, -n0.dot(ptTanPrev));
+                }
+            }
+            n0.normalize();
+
+            for (let i = 1; i < nPts; i++) {
+                if (i < nPts - 1) ptTanCur.subVectors(dragonSpine[i + 1], dragonSpine[i - 1]);
+                else ptTanCur.subVectors(dragonSpine[i], dragonSpine[i - 1]);
+                if (ptTanCur.lengthSq() < 1e-8) ptTanCur.copy(ptTanPrev);
+                else ptTanCur.normalize();
+
+                dragonSpineN[i].copy(dragonSpineN[i - 1]);
+                ptAxis.crossVectors(ptTanPrev, ptTanCur);
+                const axLen = ptAxis.length();
+                if (axLen > 1e-6) {
+                    ptAxis.divideScalar(axLen);
+                    const dot = Math.max(-1, Math.min(1, ptTanPrev.dot(ptTanCur)));
+                    dragonSpineN[i].applyAxisAngle(ptAxis, Math.acos(dot));
+                }
+                dragonSpineN[i].addScaledVector(ptTanCur, -dragonSpineN[i].dot(ptTanCur));
+                if (dragonSpineN[i].lengthSq() < 1e-6) dragonSpineN[i].copy(dragonSpineN[i - 1]);
+                else dragonSpineN[i].normalize();
+                ptTanPrev.copy(ptTanCur);
+            }
+            for (let extra = nPts; extra < DRAGON_SPINE_N; extra++) {
+                dragonSpineN[extra].copy(dragonSpineN[nPts - 1]);
+            }
         };
         const resampleDragonSpine = (len = baseDragonLen()) => {
             const count = dragon.histLen;
@@ -1647,9 +1725,24 @@
                 dragonSpine[k].copy(prevP);
                 k++;
             }
+            // Two Laplacian smoothing passes (endpoints fixed) for kink-free curves
+            for (let pass = 0; pass < 2; pass++) {
+                spineSmoothScratch[0].copy(dragonSpine[0]);
+                spineSmoothScratch[nPts - 1].copy(dragonSpine[nPts - 1]);
+                for (let i = 1; i < nPts - 1; i++) {
+                    spineSmoothScratch[i]
+                        .copy(dragonSpine[i - 1]).multiplyScalar(0.25)
+                        .addScaledVector(dragonSpine[i], 0.5)
+                        .addScaledVector(dragonSpine[i + 1], 0.25);
+                }
+                for (let i = 1; i < nPts - 1; i++) {
+                    dragonSpine[i].copy(spineSmoothScratch[i]);
+                }
+            }
             for (let extra = nPts; extra < DRAGON_SPINE_N; extra++) {
                 dragonSpine[extra].copy(dragonSpine[nPts - 1]);
             }
+            computeParallelTransport(nPts);
         };
         const dragonWriteAt = (w, idlePt) => {
             if (scene3d.writeShort > 0.5) {
@@ -1713,6 +1806,7 @@
         dragon.histLen = DRAGON_HIST_MAX;
         dragon.head.copy(dragon.history[dragon.writeIdx]);
         dragon.target.copy(dragon.head);
+        dragon.filtTarget.copy(dragon.head);
         resampleDragonSpine(baseDragonLen());
 
         // Phase 12: Section-based waypoint journey + scroll-up turn-around + velocity stretch
@@ -1918,9 +2012,10 @@
                 dragon.target.set(idleAim.x, idleAim.y, idleAim.z);
             }
 
-            const baseRate = flyMix > 0.25 && scene3d.writeShort < 0.5 ? 16.0 : (4.8 + velNorm * 7.5 + scene3d.dash * 8.0);
+            smoothDampVec3(dragon.filtTarget, dragon.target, dragon.filtVel, 0.18, dt);
+            const baseRate = flyMix > 0.25 && scene3d.writeShort < 0.5 ? 18.0 : (5.5 + velNorm * 8.0 + scene3d.dash * 8.0);
             const chase = 1 - Math.exp(-dt * baseRate);
-            dragon.head.lerp(dragon.target, chase);
+            dragon.head.lerp(dragon.filtTarget, chase);
             const last = dragon.history[dragon.writeIdx];
             if (dragon.head.distanceToSquared(last) >= 0.0004) {
                 dragon.writeIdx = (dragon.writeIdx + 1) % DRAGON_HIST_MAX;
@@ -1950,6 +2045,7 @@
             uLegAnim: { value: reduceMotion || isCompactMode() ? 0 : 1 },
             uSpineMax: { value: DRAGON_SPINE_N - 1 },
             uSpine: { value: dragonSpine },
+            uSpineN: { value: dragonSpineN },
             uSize: { value: (small ? 3.4 : 3.0) * dpr },
             uC0: { value: new THREE.Color() },
             uC1: { value: new THREE.Color() },
@@ -1997,6 +2093,7 @@
                 uniform float uLegAnim;
                 uniform float uSpineMax;
                 uniform vec3 uSpine[16];
+                uniform vec3 uSpineN[16];
                 varying vec3 vColor;
                 varying float vAlpha;
                 varying float vShock;
@@ -2007,7 +2104,7 @@
                     return mat2(c, -s, s, c) * v;
                 }
 
-                // Constant-index lookup so uSpine works in both WebGL1 & WebGL2 shaders
+                // Constant-index lookup so uSpine/uSpineN work in both WebGL1 & WebGL2 shaders
                 vec3 getSpine(int idx) {
                     if (idx <= 0) return uSpine[0];
                     if (idx == 1) return uSpine[1];
@@ -2027,71 +2124,121 @@
                     return uSpine[15];
                 }
 
-                vec3 evalSpineCR(float u) {
+                vec3 getSpineN(int idx) {
+                    if (idx <= 0) return uSpineN[0];
+                    if (idx == 1) return uSpineN[1];
+                    if (idx == 2) return uSpineN[2];
+                    if (idx == 3) return uSpineN[3];
+                    if (idx == 4) return uSpineN[4];
+                    if (idx == 5) return uSpineN[5];
+                    if (idx == 6) return uSpineN[6];
+                    if (idx == 7) return uSpineN[7];
+                    if (idx == 8) return uSpineN[8];
+                    if (idx == 9) return uSpineN[9];
+                    if (idx == 10) return uSpineN[10];
+                    if (idx == 11) return uSpineN[11];
+                    if (idx == 12) return uSpineN[12];
+                    if (idx == 13) return uSpineN[13];
+                    if (idx == 14) return uSpineN[14];
+                    return uSpineN[15];
+                }
+
+                vec3 evalSpineCR(float u, out vec3 outN) {
                     float s = clamp(u, 0.0, 0.9999) * uSpineMax;
                     int maxIdx = int(uSpineMax + 0.5);
                     int i = int(floor(s));
                     float f = fract(s);
-                    vec3 p0 = getSpine(i - 1 < 0 ? 0 : i - 1);
-                    vec3 p1 = getSpine(i);
-                    vec3 p2 = getSpine(i + 1 > maxIdx ? maxIdx : i + 1);
-                    vec3 p3 = getSpine(i + 2 > maxIdx ? maxIdx : i + 2);
+                    int i0 = i - 1 < 0 ? 0 : i - 1;
+                    int i1 = i;
+                    int i2 = i + 1 > maxIdx ? maxIdx : i + 1;
+                    int i3 = i + 2 > maxIdx ? maxIdx : i + 2;
+                    vec3 p0 = getSpine(i0);
+                    vec3 p1 = getSpine(i1);
+                    vec3 p2 = getSpine(i2);
+                    vec3 p3 = getSpine(i3);
                     float t0 = 0.0;
                     float t1 = max(sqrt(length(p1 - p0)), 0.001);
                     float t2 = t1 + max(sqrt(length(p2 - p1)), 0.001);
                     float t3 = t2 + max(sqrt(length(p3 - p2)), 0.001);
                     float t = mix(t1, t2, f);
-                    vec3 A1 = (t1 - t) / max(t1 - t0, 0.001) * p0 + (t - t0) / max(t1 - t0, 0.001) * p1;
-                    vec3 A2 = (t2 - t) / max(t2 - t1, 0.001) * p1 + (t - t1) / max(t2 - t1, 0.001) * p2;
-                    vec3 A3 = (t3 - t) / max(t3 - t2, 0.001) * p2 + (t - t2) / max(t3 - t2, 0.001) * p3;
-                    vec3 B1 = (t2 - t) / max(t2 - t0, 0.001) * A1 + (t - t0) / max(t2 - t0, 0.001) * A2;
-                    vec3 B2 = (t3 - t) / max(t3 - t1, 0.001) * A2 + (t - t1) / max(t3 - t1, 0.001) * A3;
-                    return (t2 - t) / max(t2 - t1, 0.001) * B1 + (t - t1) / max(t2 - t1, 0.001) * B2;
+                    float d10 = max(t1 - t0, 0.001);
+                    float d21 = max(t2 - t1, 0.001);
+                    float d32 = max(t3 - t2, 0.001);
+                    float d20 = max(t2 - t0, 0.001);
+                    float d31 = max(t3 - t1, 0.001);
+
+                    vec3 A1 = (t1 - t) / d10 * p0 + (t - t0) / d10 * p1;
+                    vec3 A2 = (t2 - t) / d21 * p1 + (t - t1) / d21 * p2;
+                    vec3 A3 = (t3 - t) / d32 * p2 + (t - t2) / d32 * p3;
+                    vec3 B1 = (t2 - t) / d20 * A1 + (t - t0) / d20 * A2;
+                    vec3 B2 = (t3 - t) / d31 * A2 + (t - t1) / d31 * A3;
+
+                    vec3 n0 = getSpineN(i0);
+                    vec3 n1 = getSpineN(i1);
+                    vec3 n2 = getSpineN(i2);
+                    vec3 n3 = getSpineN(i3);
+                    vec3 NA1 = (t1 - t) / d10 * n0 + (t - t0) / d10 * n1;
+                    vec3 NA2 = (t2 - t) / d21 * n1 + (t - t1) / d21 * n2;
+                    vec3 NA3 = (t3 - t) / d32 * n2 + (t - t2) / d32 * n3;
+                    vec3 NB1 = (t2 - t) / d20 * NA1 + (t - t0) / d20 * NA2;
+                    vec3 NB2 = (t3 - t) / d31 * NA2 + (t - t1) / d31 * NA3;
+                    outN = (t2 - t) / d21 * NB1 + (t - t1) / d21 * NB2;
+                    return (t2 - t) / d21 * B1 + (t - t1) / d21 * B2;
                 }
 
                 float dragonRadius(float u) {
-                    if (u < 0.08) return mix(0.30, 0.22, smoothstep(0.0, 0.08, u));
-                    if (u < 0.25) return mix(0.22, 0.34, smoothstep(0.08, 0.25, u));
-                    if (u < 0.55) return 0.34;
-                    return mix(0.34, 0.03, smoothstep(0.55, 1.0, u));
+                    float bell = 0.20 + 0.17 * sin(clamp((u - 0.04) / 0.96, 0.0, 1.0) * 3.14159);
+                    float taper = 1.0 - 0.88 * pow(smoothstep(0.35, 1.0, u), 1.45);
+                    float neck = mix(0.28, 0.21, smoothstep(0.0, 0.07, u));
+                    float baseR = u < 0.07 ? neck : mix(0.21, bell * taper + 0.04, smoothstep(0.07, 0.22, u));
+                    float shoulder = 0.045 * exp(-pow((u - 0.22) / 0.055, 2.0));
+                    float hip = 0.035 * exp(-pow((u - 0.60) / 0.055, 2.0));
+                    return max(0.025, baseR + shoulder + hip);
                 }
 
-                vec3 dragonPos() {
+                vec3 dragonPos(out vec3 outNormal, out float outAng) {
                     float u = aDragon.x;
                     float ang = aDragon.y + sin(u * 18.0 - uRippleTime) * 0.04;
+                    outAng = ang;
                     float rf = aDragon.z;
                     float part = aDragon.w;
 
-                    vec3 center = evalSpineCR(u);
-                    vec3 pFwd = evalSpineCR(min(u + 0.006, 1.0));
-                    vec3 pBck = evalSpineCR(max(u - 0.006, 0.0));
+                    vec3 rawN;
+                    vec3 dummyN;
+                    vec3 center = evalSpineCR(u, rawN);
+                    vec3 pFwd = evalSpineCR(min(u + 0.006, 1.0), dummyN);
+                    vec3 pBck = evalSpineCR(max(u - 0.006, 0.0), dummyN);
                     vec3 T = normalize(pFwd - pBck + vec3(0.0001, 0.0, 0.0));
-                    vec3 upRef = abs(T.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
-                    vec3 B = normalize(cross(T, upRef));
-                    vec3 N = normalize(cross(B, T));
+                    vec3 N = normalize(rawN - T * dot(rawN, T) + vec3(0.0, 0.0001, 0.0));
+                    vec3 B = normalize(cross(T, N));
                     float r = dragonRadius(u);
 
                     if (part < 0.5) {
-                        float rMod = r * rf * (1.0 + 0.04 * cos(ang * 5.0));
-                        return center + (B * sin(ang) + N * cos(ang)) * rMod;
+                        float yEll = cos(ang) < 0.0 ? 0.80 : 1.15;
+                        outNormal = normalize(N * cos(ang) * 1.15 + B * sin(ang));
+                        return center + (B * sin(ang) + N * (cos(ang) * yEll)) * (r * rf);
                     }
                     if (part < 1.5) {
+                        outNormal = N;
                         float h = r * (0.95 + 0.34 * rf);
                         return center + N * h + B * aLocal.y + T * (0.04 * rf);
                     }
                     if (part < 2.5) {
+                        outNormal = normalize(-T * 0.4 + N * 0.6 + B * sign(aLocal.y) * 0.4);
                         bool isMane = aLocal.x < -0.02;
                         float flare = isMane ? uManeFlare * 0.22 : 0.0;
                         float maneSway = isMane ? sin(uTime * 3.2 - aLocal.x * 7.0 + aRand * 4.0) * 0.035 * uLegAnim : 0.0;
                         return center + (-T) * aLocal.x + B * (aLocal.y * (1.0 + flare) + maneSway) + N * (aLocal.z * (1.0 + flare));
                     }
                     if (part < 3.5) {
+                        outNormal = normalize(B * sign(aLocal.y) * 0.7 + N * 0.5);
                         float swim = sin(uTime * 2.5 + ang * 1.5 + u * 8.0) * uLegAnim;
                         float swingFwd = swim * 0.16 * rf;
                         float swingUp = cos(uTime * 2.5 + ang * 1.5 + u * 8.0) * 0.07 * rf * uLegAnim;
                         return center + (-T) * (aLocal.x + swingFwd) + B * aLocal.y + N * (aLocal.z + swingUp);
                     }
                     if (part < 4.5) {
+                        outNormal = N;
                         vec3 rootPt = center + (-T) * aLocal.x + B * aLocal.y + N * aLocal.z;
                         float s = rf;
                         float side = ang;
@@ -2099,13 +2246,16 @@
                         float lagUp = cos(s * 4.0 - uTime * 2.9) * 0.12 * s * uLegAnim;
                         return rootPt + T * (s * 1.4) + B * (side * 0.38 * pow(s, 0.75) + lagLat) + N * (0.10 * sin(s * 3.14159) + lagUp);
                     }
+                    outNormal = N;
                     float flutter = sin(uTime * 4.2 - rf * 5.0 + aRand * 3.0) * 0.05 * rf * uLegAnim;
                     return center + T * aLocal.x + B * (aLocal.y + flutter) + N * aLocal.z;
                 }
 
                 void main() {
                     // Stage 0: procedural Eastern serpent dragon (+ intro writing targets)
-                    vec3 dp = dragonPos();
+                    vec3 dNorm;
+                    float dAng;
+                    vec3 dp = dragonPos(dNorm, dAng);
                     if (aNameU >= 0.0 && uWriteFade > 0.001) {
                         float rel = clamp((uWrite - aNameU) / 0.11, 0.0, 1.0);
                         float tM = rel - 1.0;
@@ -2150,10 +2300,35 @@
                     gl_PointSize = min(uSize * ptScale * (0.55 + aRand * 0.9) * (9.0 / -mv.z), uSize * 5.0);
 
                     vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
+                    float backFade = 1.0;
+                    if (monoW < 0.99) {
+                        vec3 viewDir = normalize(cameraPosition - p);
+                        vec3 keyLight = normalize(vec3(-0.6, 0.75, 0.55));
+                        float lit = 0.35 + 0.65 * max(dot(dNorm, keyLight), 0.0);
+                        float rim = pow(1.0 - clamp(abs(dot(dNorm, viewDir)), 0.0, 1.0), 2.2) * 0.6;
+                        vec3 shadeCol = vColor;
+                        if (aDragon.w < 0.5) {
+                            // Scale diamond pattern + smooth belly plates (70 deg arc, 15 deg blend)
+                            float sRow = floor(aDragon.x * 140.0);
+                            float sCol = aDragon.y * (9.0 / 6.2831853) + 0.5 * mod(sRow, 2.0);
+                            vec2 sc = vec2(fract(aDragon.x * 140.0) - 0.5, fract(sCol) - 0.5);
+                            float scaleBr = 0.75 + 0.25 * smoothstep(0.65, 0.12, length(sc));
+                            float bellyArc = smoothstep(0.643, 0.819, -cos(dAng));
+                            float plateBand = smoothstep(0.0, 0.14, fract(aDragon.x * 60.0)) * smoothstep(1.0, 0.86, fract(aDragon.x * 60.0));
+                            vec3 bellyCol = mix(uC0, uC1, 0.35) * mix(0.62, 1.0, plateBand);
+                            vec3 bodyBase = mix(uC1, uC2, 0.24) * scaleBr;
+                            shadeCol = mix(bodyBase, bellyCol, bellyArc);
+                        }
+                        shadeCol = shadeCol * lit + uC0 * rim;
+                        vColor = mix(shadeCol, vColor, monoW);
+                        if (dot(dNorm, viewDir) < 0.0 && !isEye) {
+                            backFade = mix(0.55, 1.0, monoW);
+                        }
+                    }
                     if (isManeFlare && uManeFlare > 0.01) vColor = mix(vColor, uC0, uManeFlare * 0.7);
                     vColor = mix(vColor, uC0, clamp(vShock * 1.6, 0.0, 1.0));
                     float baseA = 0.55 + 0.45 * (0.5 + 0.5 * sin(uTime * 1.5 + aRand * 40.0)) + vShock * 0.8;
-                    vAlpha = baseA * (isEye ? 1.5 : 1.0) * (isManeFlare ? 1.0 + uManeFlare * 0.45 : 1.0) * mix(1.0, 1.2, uLightMode);
+                    vAlpha = baseA * backFade * (isEye ? 1.5 : 1.0) * (isManeFlare ? 1.0 + uManeFlare * 0.45 : 1.0) * mix(1.0, 1.2, uLightMode);
 
                     // Readability: dim particles over main text column during scroll journey
                     float screenX = (gl_Position.x / max(gl_Position.w, 0.001)) * 0.5 + 0.5;
@@ -2339,7 +2514,7 @@
         let animTime = 0;
         function render(time) {
             const rawT = time * 0.001;
-            const dt = lastT === 0 ? 0 : Math.min(0.05, Math.max(0, rawT - lastT));
+            const dt = lastT === 0 ? 0 : Math.min(1 / 30, Math.max(0, rawT - lastT));
             lastT = rawT;
             animTime += dt;
             const t = animTime;
@@ -2501,6 +2676,7 @@
                 const now = performance.now();
                 prev = now;
                 lastT = now * 0.001;
+                dragon.filtVel.set(0, 0, 0);
                 if (hasGsap) gsap.ticker.add(tick);
                 else rafId = requestAnimationFrame(loop);
             } else {

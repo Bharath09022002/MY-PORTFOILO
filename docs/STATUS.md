@@ -1,8 +1,8 @@
 # STATUS
 
-Updated: 2026-12-14T14:35:00+05:30
+Updated: 2026-12-14T14:50:00+05:30
 Agent: Antigravity
-Current phase: 13
+Current phase: 18
 
 | Phase | Title | State | Commit | Gate evidence |
 |---|---|---|---|---|
@@ -23,7 +23,7 @@ Current phase: 13
 | 15 | Skinned particle dragon (realistic) | DEFERRED |  |  |
 | 16 | Smooth motion: flight controller | DEFERRED |  |  |
 | 17 | Fallbacks + performance budget | DEFERRED |  |  |
-| 18 | Smooth spine + body surface, scales, lighting | TODO |  |  |
+| 18 | Smooth spine + body surface, scales, lighting | DONE |  | `Select-String -Pattern upRef` empty; `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; 10s idle Indigo (`phase18-indigo.png`, `phase18-indigo-10s.png`) & Paper (`phase18-paper.png`): twist-free parallel-transport body across vertical loops, stratified round scaled surface w/ smooth 70deg belly plates & 3D rim lighting; `script.js:1231-1275` `mulberry32` + stratified body, `script.js:1632-1745,2015` `smoothDampVec3` + Laplacian + `computeParallelTransport`, `script.js:2048,2096` `uSpineN`, `script.js:2310-2326` scale pattern + lighting + rim |
 | 19 | Head anatomy (SDF-sampled) | TODO |  |  |
 | 20 | Limbs, claws, fins, whiskers, tail, sizing | TODO |  |  |
 | 21 | Motion polish + fallbacks + performance | TODO |  |  |
