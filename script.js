@@ -1139,6 +1139,11 @@
             canvas.remove();
             return;
         }
+        if (!renderer.capabilities.isWebGL2) {
+            renderer.dispose();
+            canvas.remove();
+            return;
+        }
         await yieldFrame();
 
         const small = window.innerWidth < 768;
@@ -1168,22 +1173,35 @@
         const rand = new Float32Array(COUNT);
         const tones = new Float32Array(COUNT);
 
+        const mulberry32 = (seed) => () => {
+            let t = (seed += 0x6D2B79F5);
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+
+        let monoHits = [];
+        let monoMask = null;
+        const monoW = 240;
+        const monoH = 136;
         const fillMono = () => {
-            const monoHits = [];
+            monoHits = [];
+            monoMask = new Uint8Array(monoW * monoH);
             const mc = document.createElement('canvas');
-            mc.width = 180;
-            mc.height = 100;
-            const mctx = mc.getContext('2d');
+            mc.width = monoW;
+            mc.height = monoH;
+            const mctx = mc.getContext('2d', { willReadFrequently: true });
             if (mctx) {
                 mctx.fillStyle = '#fff';
                 mctx.textAlign = 'center';
                 mctx.textBaseline = 'middle';
-                mctx.font = '800 74px "Bricolage Grotesque", sans-serif';
-                mctx.fillText('BP', mc.width / 2, mc.height / 2 + 3);
+                mctx.font = '800 98px "Bricolage Grotesque", sans-serif';
+                mctx.fillText('BP', mc.width / 2, mc.height / 2 + 4);
                 const px = mctx.getImageData(0, 0, mc.width, mc.height).data;
                 for (let py = 0; py < mc.height; py++) {
                     for (let pxx = 0; pxx < mc.width; pxx++) {
                         if (px[(py * mc.width + pxx) * 4 + 3] > 110) {
+                            monoMask[py * monoW + pxx] = 1;
                             monoHits.push([
                                 (pxx / mc.width - 0.5) * 5.2,
                                 -(py / mc.height - 0.5) * 2.85,
@@ -1231,13 +1249,7 @@
             tones[i] = p < 0.22 ? 0 : p < 0.8 ? 1 : 2;
         }
 
-        // Phase 18: Deterministic PRNG so dragon geometry is identical on every load
-        const mulberry32 = (seed) => () => {
-            let t = (seed += 0x6D2B79F5);
-            t = Math.imul(t ^ (t >>> 15), t | 1);
-            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        };
+        // Phase 18: Deterministic PRNG hoisted above fillMono
         const rng = mulberry32(20261214);
 
         // Phase 10/18: Procedural Eastern serpent dragon attribute assignment (interleaved so drawRange thinning keeps all parts)
@@ -3002,6 +3014,377 @@
             canvasVisible = on;
             syncLoop();
         });
+        // Phase 22: Morphing creature shape library (SVG silhouettes + solar system + BP -> RGBA32F DataTextures)
+        const SHAPE_TEX_W = 256;
+        const SHAPE_COUNT = lowEnd ? 4000 : (isMobile ? 7000 : 20000);
+        const SHAPE_ROWS_PER = Math.ceil(SHAPE_COUNT / SHAPE_TEX_W);
+        const SHAPE_URLS = [
+            '/public/shapes/dragon.svg',
+            '/public/shapes/lion.svg',
+            '/public/shapes/eagle.svg',
+            '/public/shapes/butterfly.svg',
+        ];
+
+        const DT_MAX_PX = 512 * 512;
+        const dtDist = new Int32Array(DT_MAX_PX);
+        const dtEdgeIdx = new Int32Array(DT_MAX_PX);
+        const dtIntIdx = new Int32Array(DT_MAX_PX);
+        const dtMask512 = new Uint8Array(DT_MAX_PX);
+        const dtChosenInt = new Int32Array(SHAPE_COUNT);
+        const dtSlotOrder = new Uint32Array(SHAPE_COUNT);
+        for (let i = 0; i < SHAPE_COUNT; i++) dtSlotOrder[i] = i;
+        for (let k = SHAPE_COUNT - 1; k > 0; k--) {
+            const j = Math.floor(rng() * (k + 1));
+            const tmp = dtSlotOrder[k];
+            dtSlotOrder[k] = dtSlotOrder[j];
+            dtSlotOrder[j] = tmp;
+        }
+
+        const sampleAndInflateMask = (mask, w, h, count, shapeRng, kDepth = 0.30) => {
+            const totalPx = w * h;
+            const INF = 1000000;
+            let minX = w, maxX = -1, minY = h, maxY = -1;
+            let edgeCount = 0;
+            let intCount = 0;
+
+            for (let y = 0; y < h; y++) {
+                const row = y * w;
+                for (let x = 0; x < w; x++) {
+                    const idx = row + x;
+                    if (!mask[idx]) {
+                        dtDist[idx] = 0;
+                        continue;
+                    }
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                    const border = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+                    dtDist[idx] = border ? 3 : INF;
+                    const isEdge = border || !mask[idx - 1] || !mask[idx + 1] || !mask[idx - w] || !mask[idx + w];
+                    if (isEdge) dtEdgeIdx[edgeCount++] = idx;
+                    else dtIntIdx[intCount++] = idx;
+                }
+            }
+
+            // 2-pass Chamfer 3-4 distance transform
+            for (let y = 1; y < h - 1; y++) {
+                const row = y * w;
+                for (let x = 1; x < w - 1; x++) {
+                    const i = row + x;
+                    let d = dtDist[i];
+                    if (!d) continue;
+                    const d1 = dtDist[i - 1] + 3;
+                    const d2 = dtDist[i - w] + 3;
+                    const d3 = dtDist[i - w - 1] + 4;
+                    const d4 = dtDist[i - w + 1] + 4;
+                    if (d1 < d) d = d1;
+                    if (d2 < d) d = d2;
+                    if (d3 < d) d = d3;
+                    if (d4 < d) d = d4;
+                    dtDist[i] = d;
+                }
+            }
+            let dMax = 1;
+            for (let y = h - 2; y >= 1; y--) {
+                const row = y * w;
+                for (let x = w - 2; x >= 1; x--) {
+                    const i = row + x;
+                    let d = dtDist[i];
+                    if (!d) continue;
+                    const d1 = dtDist[i + 1] + 3;
+                    const d2 = dtDist[i + w] + 3;
+                    const d3 = dtDist[i + w + 1] + 4;
+                    const d4 = dtDist[i + w - 1] + 4;
+                    if (d1 < d) d = d1;
+                    if (d2 < d) d = d2;
+                    if (d3 < d) d = d3;
+                    if (d4 < d) d = d4;
+                    dtDist[i] = d;
+                    if (d > dMax) dMax = d;
+                }
+            }
+
+            const pos = new Float32Array(count * 4);
+            const norm = new Float32Array(count * 4);
+            if (maxX < minX || (!edgeCount && !intCount)) return { pos, norm };
+
+            const cx = (minX + maxX) * 0.5;
+            const cy = (minY + maxY) * 0.5;
+            const spanH = Math.max(1, maxY - minY);
+            const invSpan = 1 / spanH;
+            const invDMax = 1 / Math.max(1, dMax);
+
+            // Shuffle boundary indices deterministically for 28% silhouette outline
+            for (let k = edgeCount - 1; k > 0; k--) {
+                const j = Math.floor(shapeRng() * (k + 1));
+                const tmp = dtEdgeIdx[k];
+                dtEdgeIdx[k] = dtEdgeIdx[j];
+                dtEdgeIdx[j] = tmp;
+            }
+            const nEdge = edgeCount ? Math.round(count * 0.28) : 0;
+            const nInt = count - nEdge;
+
+            // Stratified scanline sampling over interior pixels (72%, O(nInt), zero GC)
+            if (nInt > 0 && intCount > 0) {
+                const strideInt = intCount / nInt;
+                for (let k = 0; k < nInt; k++) {
+                    const pick = Math.min(intCount - 1, Math.floor((k + shapeRng() * 0.9) * strideInt));
+                    dtChosenInt[k] = dtIntIdx[pick];
+                }
+            }
+
+            // Deterministic seeded slot offset + stride so every shape mixes edge & interior cleanly without re-shuffling 20k
+            const slotStart = Math.floor(shapeRng() * count);
+            for (let s = 0; s < count; s++) {
+                const idx = dtSlotOrder[(s + slotStart) % count];
+                const i4 = idx * 4;
+                const isEdge = s < nEdge;
+                const rawP = isEdge
+                    ? dtEdgeIdx[s % edgeCount]
+                    : (intCount > 0 ? dtChosenInt[s - nEdge] : dtEdgeIdx[s % edgeCount]);
+                const pxInt = rawP % w;
+                const pyInt = (rawP - pxInt) / w;
+                const ix = Math.max(1, Math.min(w - 2, pxInt));
+                const iy = Math.max(1, Math.min(h - 2, pyInt));
+                const px = pxInt + (shapeRng() - 0.5) * (isEdge ? 0.55 : 0.72);
+                const py = pyInt + (shapeRng() - 0.5) * (isEdge ? 0.55 : 0.72);
+
+                const sign = s % 2 === 0 ? 1 : -1;
+                const cIdx = iy * w + ix;
+                const dNorm = dtDist[cIdx] * invDMax;
+                const sqrtD = Math.sqrt(Math.max(1e-5, dNorm));
+                const hDepth = isEdge ? 0.015 : kDepth * sqrtD;
+
+                const gradScale = isEdge ? (kDepth * spanH * 0.25 * invDMax) : (kDepth * spanH * 0.25 * invDMax) / sqrtD;
+                let nx = -(dtDist[cIdx + 1] - dtDist[cIdx - 1]) * gradScale;
+                let ny = (dtDist[cIdx + w] - dtDist[cIdx - w]) * gradScale;
+                let nz = sign;
+                const nLen = Math.hypot(nx, ny, nz) || 1;
+                nx /= nLen;
+                ny /= nLen;
+                nz /= nLen;
+
+                pos[i4] = (px - cx) * invSpan;
+                pos[i4 + 1] = -(py - cy) * invSpan;
+                pos[i4 + 2] = sign * hDepth;
+                pos[i4 + 3] = isEdge ? 0 : (sign < 0 || dNorm > 0.65 ? 2 : 1);
+
+                norm[i4] = nx;
+                norm[i4 + 1] = ny;
+                norm[i4 + 2] = nz;
+                norm[i4 + 3] = 0;
+            }
+            return { pos, norm };
+        };
+
+        const shapeCanvas = document.createElement('canvas');
+        shapeCanvas.width = 512;
+        shapeCanvas.height = 512;
+        const shapeCtx = shapeCanvas.getContext('2d', { willReadFrequently: true });
+
+        const buildShape = (svgText, count, shapeRng) => {
+            const pathMatches = svgText.match(/\bd="([^"]+)"/g);
+            if (!pathMatches || !shapeCtx) throw new Error('No SVG paths');
+            shapeCtx.clearRect(0, 0, 512, 512);
+            shapeCtx.fillStyle = '#fff';
+            for (let i = 0; i < pathMatches.length; i++) {
+                shapeCtx.fill(new Path2D(pathMatches[i].slice(3, -1)));
+            }
+            const img = shapeCtx.getImageData(0, 0, 512, 512).data;
+            for (let i = 0; i < DT_MAX_PX; i++) {
+                dtMask512[i] = img[i * 4 + 3] > 96 ? 1 : 0;
+            }
+            return sampleAndInflateMask(dtMask512, 512, 512, count, shapeRng, 0.30);
+        };
+
+        const buildSolarSystem = (count, shapeRng) => {
+            const pos = new Float32Array(count * 4);
+            const norm = new Float32Array(count * 4);
+            const tilt = (12 * Math.PI) / 180;
+            const cTilt = Math.cos(tilt);
+            const sTilt = Math.sin(tilt);
+            const SYS_SCALE = 0.60; // normalized so orbital disk fits cleanly in height ~1 framing
+            const toTilted = (x, y, z) => [x * SYS_SCALE, (y * cTilt - z * sTilt) * SYS_SCALE, (y * sTilt + z * cTilt) * SYS_SCALE];
+
+            const planetRadii = [0.032, 0.044, 0.052, 0.042, 0.080, 0.066];
+            const orbitRadii = [0.35, 0.47, 0.59, 0.72, 0.93, 1.09];
+            const planetPhases = [0.55, 2.05, 3.65, 5.10, 1.15, 4.15];
+
+            const nSun = Math.round(count * 0.24);
+            const nPlanetsTotal = Math.round(count * 0.36);
+            const nRing = Math.round(count * 0.09);
+            const nOrbitDust = Math.round(count * 0.16);
+            const nBelt = count - nSun - nPlanetsTotal - nRing - nOrbitDust;
+
+            const slotOrder = new Uint32Array(count);
+            for (let i = 0; i < count; i++) slotOrder[i] = i;
+            for (let k = count - 1; k > 0; k--) {
+                const j = Math.floor(shapeRng() * (k + 1));
+                const tmp = slotOrder[k];
+                slotOrder[k] = slotOrder[j];
+                slotOrder[j] = tmp;
+            }
+
+            const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+            const planetWeights = planetRadii.map((r) => r * r);
+            const weightSum = planetWeights.reduce((a, b) => a + b, 0);
+            const planetCounts = planetWeights.map((w) => Math.max(12, Math.floor((w / weightSum) * nPlanetsTotal)));
+            planetCounts[4] += nPlanetsTotal - planetCounts.reduce((a, b) => a + b, 0);
+
+            const writePt = (slotIdx, x, y, z, nx, ny, nz, tone, orbitId, phaseRad) => {
+                const idx = slotOrder[slotIdx];
+                const i4 = idx * 4;
+                pos[i4] = x; pos[i4 + 1] = y; pos[i4 + 2] = z; pos[i4 + 3] = tone;
+                norm[i4] = nx; norm[i4 + 1] = ny; norm[i4 + 2] = nz;
+                const phase01 = (((phaseRad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2);
+                norm[i4 + 3] = orbitId + 0.005 + phase01 * 0.98;
+            };
+
+            let cursor = 0;
+            // 1) Sun Fibonacci sphere (r 0.22, tone 0) + corona halo
+            const nSunCore = Math.round(nSun * 0.78);
+            for (let i = 0; i < nSun; i++) {
+                const isCorona = i >= nSunCore;
+                const u = isCorona ? shapeRng() * 2 - 1 : 1 - (2 * (i + 0.5)) / nSunCore;
+                const rXY = Math.sqrt(Math.max(0, 1 - u * u));
+                const th = isCorona ? shapeRng() * Math.PI * 2 : i * GOLDEN_ANGLE;
+                const rad = isCorona ? 0.22 + shapeRng() * 0.11 : 0.22;
+                const sx = Math.cos(th) * rXY;
+                const sy = u;
+                const sz = Math.sin(th) * rXY;
+                const tp = toTilted(sx * rad, sy * rad, sz * rad);
+                const tn = toTilted(sx, sy, sz);
+                const nl = Math.hypot(tn[0], tn[1], tn[2]) || 1;
+                writePt(cursor++, tp[0], tp[1], tp[2], tn[0] / nl, tn[1] / nl, tn[2] / nl, isCorona ? 1 : 0, 0, 0);
+            }
+
+            // 2) 6 planets (Fibonacci spheres)
+            for (let p = 0; p < 6; p++) {
+                const pCount = planetCounts[p];
+                const pRad = planetRadii[p];
+                const orbR = orbitRadii[p];
+                const ph = planetPhases[p];
+                const ox = Math.cos(ph) * orbR;
+                const oz = Math.sin(ph) * orbR;
+                for (let i = 0; i < pCount && cursor < count; i++) {
+                    const u = 1 - (2 * (i + 0.5)) / pCount;
+                    const rXY = Math.sqrt(Math.max(0, 1 - u * u));
+                    const th = i * GOLDEN_ANGLE;
+                    const sx = Math.cos(th) * rXY;
+                    const sy = u;
+                    const sz = Math.sin(th) * rXY;
+                    const tp = toTilted(ox + sx * pRad, sy * pRad, oz + sz * pRad);
+                    const tn = toTilted(sx, sy, sz);
+                    const nl = Math.hypot(tn[0], tn[1], tn[2]) || 1;
+                    writePt(cursor++, tp[0], tp[1], tp[2], tn[0] / nl, tn[1] / nl, tn[2] / nl, p === 4 ? 0 : 1, p + 1, ph);
+                }
+            }
+
+            // 3) Planetary ring around Planet 5 (large ringed planet)
+            const ringOrbR = orbitRadii[4];
+            const ringPh = planetPhases[4];
+            const rox = Math.cos(ringOrbR ? ringPh : 0) * ringOrbR;
+            const roz = Math.sin(ringPh) * ringOrbR;
+            const ringTilt = 0.42;
+            const crT = Math.cos(ringTilt);
+            const srT = Math.sin(ringTilt);
+            for (let i = 0; i < nRing && cursor < count; i++) {
+                const a = (i / nRing) * Math.PI * 2 + (shapeRng() - 0.5) * 0.08;
+                const rr = 0.11 + shapeRng() * 0.075;
+                const lx = Math.cos(a) * rr;
+                const lz0 = Math.sin(a) * rr;
+                const ly = -lz0 * srT;
+                const lz = lz0 * crT;
+                const tp = toTilted(rox + lx, ly, roz + lz);
+                writePt(cursor++, tp[0], tp[1], tp[2], 0, 1, 0, 0, 5, ringPh);
+            }
+
+            // 4) Orbit-path dust ellipses (12 deg tilt)
+            for (let i = 0; i < nOrbitDust && cursor < count; i++) {
+                const p = i % 6;
+                const orbR = orbitRadii[p] + (shapeRng() - 0.5) * 0.008;
+                const a = (Math.floor(i / 6) / Math.max(1, Math.floor(nOrbitDust / 6))) * Math.PI * 2 + (shapeRng() - 0.5) * 0.03;
+                const tp = toTilted(Math.cos(a) * orbR, (shapeRng() - 0.5) * 0.006, Math.sin(a) * orbR);
+                writePt(cursor++, tp[0], tp[1], tp[2], 0, 0.85, 0.5, 2, p + 1, a);
+            }
+
+            // 5) Asteroid belt between planets 4 (0.72) and 5 (0.93)
+            for (let i = 0; cursor < count; i++) {
+                const a = shapeRng() * Math.PI * 2;
+                const r = 0.785 + shapeRng() * 0.075;
+                const y = (shapeRng() - 0.5) * 0.035;
+                const tp = toTilted(Math.cos(a) * r, y, Math.sin(a) * r);
+                writePt(cursor++, tp[0], tp[1], tp[2], Math.cos(a), 0.4, Math.sin(a), i % 3 === 0 ? 1 : 2, 7, a);
+            }
+            return { pos, norm };
+        };
+
+        const buildBP = (count, shapeRng) => {
+            if (!monoMask || !monoHits.length) fillMono();
+            return sampleAndInflateMask(monoMask, monoW, monoH, count, shapeRng, 0.24);
+        };
+
+        const packShapeLibrary = (shapes, count) => {
+            const rowsPer = Math.ceil(count / SHAPE_TEX_W);
+            const totalRows = rowsPer * shapes.length;
+            const stride = SHAPE_TEX_W * rowsPer * 4;
+            const posData = new Float32Array(SHAPE_TEX_W * totalRows * 4);
+            const normData = new Float32Array(SHAPE_TEX_W * totalRows * 4);
+            for (let s = 0; s < shapes.length; s++) {
+                const dst = s * stride;
+                posData.set(shapes[s].pos, dst);
+                normData.set(shapes[s].norm, dst);
+            }
+            const makeTex = (buf) => {
+                const tex = new THREE.DataTexture(buf, SHAPE_TEX_W, totalRows, THREE.RGBAFormat, THREE.FloatType);
+                tex.minFilter = THREE.NearestFilter;
+                tex.magFilter = THREE.NearestFilter;
+                tex.generateMipmaps = false;
+                tex.needsUpdate = true;
+                return tex;
+            };
+            return {
+                count,
+                texW: SHAPE_TEX_W,
+                rowsPerShape: rowsPer,
+                totalRows,
+                posData,
+                normData,
+                posTex: makeTex(posData),
+                normTex: makeTex(normData),
+            };
+        };
+
+        const buildShapeLibrary = async () => {
+            const tFetch = performance.now();
+            try {
+                const svgTexts = await Promise.all(SHAPE_URLS.map(async (url) => {
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error(`SVG fetch failed (${res.status}): ${url}`);
+                    return res.text();
+                }));
+                const tBuild = performance.now();
+                const svgShapes = svgTexts.map((txt, idx) => buildShape(txt, SHAPE_COUNT, mulberry32(20261222 + idx * 101)));
+                const solarShape = buildSolarSystem(SHAPE_COUNT, mulberry32(20261222 + 404));
+                const bpShape = buildBP(SHAPE_COUNT, mulberry32(20261222 + 505));
+                const packed = packShapeLibrary([...svgShapes, solarShape, bpShape], SHAPE_COUNT);
+                packed.buildMs = +(performance.now() - tBuild).toFixed(1);
+                packed.totalMs = +(performance.now() - tFetch).toFixed(1);
+                scene3d.shapeLib = packed;
+            } catch (err) {
+                scene3d.shapeLibError = String(err);
+            }
+        };
+        const scheduleShapeBuild = () => {
+            if ('requestIdleCallback' in window) {
+                requestIdleCallback(() => { buildShapeLibrary(); }, { timeout: 600 });
+            } else {
+                setTimeout(() => { buildShapeLibrary(); }, 80);
+            }
+        };
+        scheduleShapeBuild();
+
         syncLoop();
         setTimeout(() => initEnhancements(), 120);
     }
