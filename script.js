@@ -710,7 +710,7 @@
             });
         });
 
-        // 9. Skills drop in column by column
+        // 9. Skills drop in column by column (visible on mobile / reduced motion)
         gsap.utils.toArray('.skill-col').forEach((col, i) => {
             gsap.fromTo(col.querySelectorAll('li'), { yPercent: 80, opacity: 0 }, {
                 yPercent: 0, opacity: 1, stagger: 0.06, duration: 0.9, delay: i * 0.08, ease: 'power3.out', clearProps: 'transform,opacity',
@@ -2369,6 +2369,122 @@
         });
     }
 
+    // ---- Skills 3D tag sphere (CSS 3D, desktop only, no WebGL) -------
+    function initSkillsSphere() {
+        const skillsSec = document.getElementById('skills');
+        const wrap = document.getElementById('skillSphereWrap');
+        const sphere = document.getElementById('skillSphere');
+        if (!skillsSec || !wrap || !sphere || reduceMotion) return;
+
+        const sourceItems = [...document.querySelectorAll('#skills .skill-list li')];
+        if (!sourceItems.length) return;
+
+        const R = 165;
+        const golden = Math.PI * (3 - Math.sqrt(5));
+        const nodes = sourceItems.map((li, i) => {
+            const el = document.createElement('span');
+            el.className = 'skill-tag';
+            if (li.closest('.skill-list-soft')) el.classList.add('is-soft');
+            el.textContent = li.textContent.trim();
+            sphere.append(el);
+
+            const y = 1 - ((i + 0.5) / sourceItems.length) * 2;
+            const rad = Math.sqrt(Math.max(0, 1 - y * y));
+            const th = golden * i;
+            return {
+                el,
+                x: Math.cos(th) * rad * R,
+                y: y * R,
+                z: Math.sin(th) * rad * R,
+            };
+        });
+
+        let active = false;
+        const syncMode = () => {
+            active = window.innerWidth >= 768 && !reduceMotion;
+            skillsSec.classList.toggle('is-sphere', active);
+        };
+        syncMode();
+        window.addEventListener('resize', syncMode);
+
+        let vx = 0.0018;
+        let vy = 0.0045;
+        let dragging = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        wrap.addEventListener('pointerdown', (e) => {
+            if (!active) return;
+            dragging = true;
+            lastX = e.clientX;
+            lastY = e.clientY;
+            wrap.classList.add('is-dragging');
+            wrap.setPointerCapture?.(e.pointerId);
+        });
+        wrap.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            lastX = e.clientX;
+            lastY = e.clientY;
+            vy = Math.max(-0.08, Math.min(0.08, dx * 0.006));
+            vx = Math.max(-0.08, Math.min(0.08, -dy * 0.006));
+        });
+        const stopDrag = () => {
+            if (!dragging) return;
+            dragging = false;
+            wrap.classList.remove('is-dragging');
+        };
+        wrap.addEventListener('pointerup', stopDrag);
+        wrap.addEventListener('pointercancel', stopDrag);
+
+        const seen = whenVisible(wrap);
+        const step = (dtScale = 1) => {
+            if (!active || !seen.on || document.hidden) return;
+            if (!dragging) {
+                const scrollSpin = Math.max(-0.035, Math.min(0.035, scene3d.velocity * 0.0012));
+                vy += (0.0045 + scrollSpin - vy) * 0.05;
+                vx += (0.0018 - vx) * 0.05;
+            }
+            const ax = vx * dtScale;
+            const ay = vy * dtScale;
+            const cx = Math.cos(ax), sx = Math.sin(ax);
+            const cy = Math.cos(ay), sy = Math.sin(ay);
+
+            for (let i = 0; i < nodes.length; i++) {
+                const n = nodes[i];
+                // Rotate around Y then X
+                const x1 = n.x * cy + n.z * sy;
+                const z1 = -n.x * sy + n.z * cy;
+                const y2 = n.y * cx - z1 * sx;
+                const z2 = n.y * sx + z1 * cx;
+                const len = Math.hypot(x1, y2, z2) || 1;
+                const norm = R / len;
+                n.x = x1 * norm;
+                n.y = y2 * norm;
+                n.z = z2 * norm;
+
+                const depth = (n.z / R + 1) * 0.5; // 0 (back) -> 1 (front)
+                const alpha = 0.22 + 0.78 * Math.pow(depth, 1.35);
+                const scale = 0.76 + 0.34 * depth;
+                n.el.style.transform = `translate3d(${n.x.toFixed(1)}px, ${n.y.toFixed(1)}px, ${n.z.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+                n.el.style.opacity = alpha.toFixed(3);
+                n.el.style.zIndex = String(Math.round(depth * 100));
+            }
+        };
+
+        step(0);
+        if (hasGsap) {
+            gsap.ticker.add((_, delta) => step(Math.min(2.5, (delta || 16.67) / 16.67)));
+        } else {
+            const loop = () => {
+                step(1);
+                requestAnimationFrame(loop);
+            };
+            requestAnimationFrame(loop);
+        }
+    }
+
     // ---- Phone mockup: pause its CSS loops while off screen -----------------
     function initPhone() {
         const screen = document.querySelector('.phone-screen');
@@ -2387,6 +2503,7 @@
     initBrief();
     initGitHub();
     initPhone();
+    initSkillsSphere();
     initMarquee();
     initMotion();
     initExtras();
