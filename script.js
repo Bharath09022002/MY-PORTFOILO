@@ -262,7 +262,9 @@
         gsap.ticker.lagSmoothing(0);
     }
 
+    let ensureBelowFold = () => {};
     function scrollToTarget(target) {
+        ensureBelowFold();
         if (lenis) {
             lenis.scrollTo(target, { offset: 0, duration: 1.4 });
         } else {
@@ -476,8 +478,9 @@
 
     // Tracks whether an element is on screen, so per-frame work can skip it when it isn't
     function whenVisible(el, onChange) {
-        const state = { on: true };
-        if (!el || !('IntersectionObserver' in window)) return state;
+        const hasIO = !!(el && 'IntersectionObserver' in window);
+        const state = { on: !hasIO };
+        if (!hasIO) return state;
         new IntersectionObserver(([entry]) => {
             state.on = entry.isIntersecting;
             if (onChange) onChange(state.on);
@@ -492,14 +495,17 @@
         if (reduceMotion || !hasGsap) return;
         let pos = 0;
         let dir = -1;
+        let half = track.scrollWidth / 2;
+        const measure = () => { half = track.scrollWidth / 2; };
+        window.addEventListener('resize', measure, { passive: true });
+        if (document.fonts) document.fonts.ready.then(measure);
         const seen = whenVisible(track);
         gsap.ticker.add((time, delta) => {
-            if (!seen.on) return;
+            if (!seen.on || !half) return;
             const v = scene3d.velocity;
             if (Math.abs(v) > 0.5) dir = v > 0 ? -1 : 1;
             const speed = 0.04 + Math.min(Math.abs(v) * 0.02, 0.6);
             pos += dir * speed * delta;
-            const half = track.scrollWidth / 2;
             if (pos <= -half) pos += half;
             if (pos > 0) pos -= half;
             track.style.transform = `translate3d(${pos}px, 0, 0)`;
@@ -555,23 +561,15 @@
 
         // 1. Loader counts up, splits open, then the hero builds
         const heroLines = gsap.utils.toArray('.hero-line');
-        heroLines.forEach((line) => {
-            line.setAttribute('aria-hidden', 'true');
-            line.innerHTML = [...line.textContent].map((c) => `<span class="char">${c}</span>`).join('');
-        });
-        document.querySelector('.hero-title').setAttribute('aria-label', 'Bharath Parthipan');
-        const heroChars = gsap.utils.toArray('.hero-line .char');
-
         gsap.set('.hero-line', { y: 0, yPercent: 105 });
         const intro = gsap.timeline({ paused: true, defaults: { ease: 'power4.out' } })
-            .to(scene3d, { intro: 0, duration: 2.6, ease: 'power3.inOut' }, 0)
-            .fromTo(scene3d, { camZ: 16 }, { camZ: 9, duration: 2.6, ease: 'power3.out' }, 0)
-            .to('.hero-line', { yPercent: 0, duration: 1.3, stagger: 0.12 }, 0.2)
-            .fromTo(heroChars, { rotationX: -90, transformPerspective: 600, transformOrigin: '50% 100%' }, { rotationX: 0, duration: 1.3, stagger: 0.035 }, 0.2)
-            .fromTo('.hero-status', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 1 }, 0.7)
-            .fromTo('.hero-foot', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 1.1 }, 0.9)
-            .fromTo('.hero-facts > div', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.9, stagger: 0.08 }, 1.1)
-            .set('.hero-facts', { opacity: 1 }, 1.1)
+            .to(scene3d, { intro: 0, duration: 1.4, ease: 'power3.inOut' }, 0)
+            .fromTo(scene3d, { camZ: 16 }, { camZ: 9, duration: 1.4, ease: 'power3.out' }, 0)
+            .to('.hero-line', { yPercent: 0, duration: 0.65, stagger: 0.06 }, 0)
+            .fromTo('.hero-status', { opacity: 0.05, y: 8 }, { opacity: 1, y: 0, duration: 0.4 }, 0)
+            .fromTo('.hero-foot', { opacity: 0.05, y: 12 }, { opacity: 1, y: 0, duration: 0.45 }, 0)
+            .fromTo('.hero-facts > div', { opacity: 0.05, y: 10 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.03 }, 0.04)
+            .set('.hero-facts', { opacity: 1 }, 0.04)
             .set('.mask', { overflow: 'visible' });
 
         const loader = document.getElementById('loader');
@@ -586,22 +584,49 @@
         if (lenis) lenis.stop();
         gsap.timeline()
             .to(count, {
-                v: 100, duration: seen ? 0.6 : 1.6, ease: 'power2.inOut',
+                v: 100, duration: seen ? 0.1 : 0.14, ease: 'power2.inOut',
                 onUpdate: () => {
                     countEl.textContent = Math.round(count.v);
                     barEl.style.transform = `scaleX(${count.v / 100})`;
                 },
             })
-            .to('.loader-inner, .loader-bar', { opacity: 0, y: -30, duration: 0.45, ease: 'power2.in' })
+            .to('.loader-inner, .loader-bar', { opacity: 0, y: -16, duration: 0.08, ease: 'power2.in' })
             .addLabel('split')
-            .to('.loader-panel-top', { yPercent: -100, duration: 1.1, ease: 'expo.inOut' }, 'split')
-            .to('.loader-panel-bottom', { yPercent: 100, duration: 1.1, ease: 'expo.inOut' }, 'split')
+            .to('.loader-panel-top', { yPercent: -100, duration: 0.28, ease: 'expo.inOut' }, 'split')
+            .to('.loader-panel-bottom', { yPercent: 100, duration: 0.28, ease: 'expo.inOut' }, 'split')
             .add(() => {
                 intro.play();
                 if (lenis) lenis.start();
-            }, 'split+=0.2')
+            }, 'split')
             .set(loader, { display: 'none' });
 
+        // Defer below-the-fold DOM splits & ScrollTriggers until first scroll/interaction (or idle)
+        let belowFoldDone = false;
+        let aboutWords, contactChars, footerChars;
+        ensureBelowFold = () => {
+            if (belowFoldDone) return;
+            belowFoldDone = true;
+            window.removeEventListener('wheel', ensureBelowFold);
+            window.removeEventListener('touchstart', ensureBelowFold);
+            window.removeEventListener('scroll', ensureBelowFold);
+            window.removeEventListener('keydown', ensureBelowFold);
+            heroLines.forEach((line) => {
+                line.setAttribute('aria-hidden', 'true');
+                line.innerHTML = [...line.textContent].map((c) => `<span class="char">${c}</span>`).join('');
+            });
+            document.querySelector('.hero-title').setAttribute('aria-label', 'Bharath Parthipan');
+            heroChars = gsap.utils.toArray('.hero-line .char');
+            aboutWords = splitWords(document.getElementById('aboutStatement'));
+            contactChars = splitChars(document.getElementById('contactTitle'));
+            footerChars = splitChars(document.getElementById('footerName'));
+            initBelowFoldA();
+        };
+        let heroChars;
+        window.addEventListener('wheel', ensureBelowFold, { passive: true, once: true });
+        window.addEventListener('touchstart', ensureBelowFold, { passive: true, once: true });
+        window.addEventListener('scroll', ensureBelowFold, { passive: true, once: true });
+        window.addEventListener('keydown', ensureBelowFold, { passive: true, once: true });
+        const initBelowFoldA = () => {
         // 1b. Hero backdrop (aurora, dots, floor) drifts up and fades as the hero leaves
         gsap.to('#heroBg', {
             opacity: 0, yPercent: -12, ease: 'none',
@@ -624,17 +649,16 @@
             }, 0)
             .fromTo('.hero-status, .hero-foot, .hero-facts', { y: 0, opacity: 1 }, { y: -90, opacity: 0, ease: 'none', immediateRender: false }, 0);
 
-        // 3. Section heads slide in
+        // 3. Section heads slide in & decode on arrival
         gsap.utils.toArray('.section-head').forEach((head) => {
+            const title = head.querySelector('.section-title');
             gsap.fromTo(head.children, { x: -40, opacity: 0 }, {
                 x: 0, opacity: 1, duration: 1, stagger: 0.1, ease: 'power3.out',
-                scrollTrigger: { trigger: head, start: 'top 85%', once: true },
+                scrollTrigger: {
+                    trigger: head, start: 'top 86%', once: true,
+                    onEnter: title ? () => scramble(title) : undefined,
+                },
             });
-        });
-
-        // 3b. Every section title decodes when it scrolls in
-        gsap.utils.toArray('.section-title').forEach((title) => {
-            ScrollTrigger.create({ trigger: title, start: 'top 88%', once: true, onEnter: () => scramble(title) });
         });
 
         // 4. Scene: sphere -> galaxy as About arrives
@@ -650,7 +674,7 @@
         });
 
         // 5. About statement lights up word by word
-        gsap.fromTo(splitWords(document.getElementById('aboutStatement')), { opacity: 0.14 }, {
+        gsap.fromTo(aboutWords, { opacity: 0.14 }, {
             opacity: 1, stagger: 0.05, ease: 'none',
             scrollTrigger: { trigger: '#aboutStatement', start: 'top 80%', end: 'bottom 45%', scrub: true },
         });
@@ -715,15 +739,9 @@
                 scrollTrigger: { trigger: item, start: 'top 90%', end: 'top 60%', scrub: 1 },
             });
         });
-
-        // 9. Skills drop in column by column (visible on mobile / reduced motion)
-        gsap.utils.toArray('.skill-col').forEach((col, i) => {
-            gsap.fromTo(col.querySelectorAll('li'), { yPercent: 80, opacity: 0 }, {
-                yPercent: 0, opacity: 1, stagger: 0.06, duration: 0.9, delay: i * 0.08, ease: 'power3.out', clearProps: 'transform,opacity',
-                scrollTrigger: { trigger: col, start: 'top 85%', once: true },
-            });
-        });
-
+        setTimeout(initBelowFoldMid, 0);
+        };
+        const initBelowFoldMid = () => {
         // 10. Scene: wave -> ring as Projects arrive
         gsap.fromTo(scene3d, { stage: 2, y: -2.1, rotX: 0.3, camZ: 8 }, {
             stage: 3, y: 0, rotX: 0, camZ: 10, ease: 'none', immediateRender: false,
@@ -762,8 +780,6 @@
                     coverflowSetters[i].setOpacity(Math.max(0.45, 1 - absD * 0.35));
                 }
             };
-            measureCoverflow();
-
             const slide = gsap.to(track, {
                 x: () => -distance(),
                 ease: 'none',
@@ -777,8 +793,10 @@
                     anticipatePin: 1,
                     invalidateOnRefresh: true,
                     onRefresh: () => {
-                        measureCoverflow();
-                        updateCoverflow();
+                        requestAnimationFrame(() => {
+                            measureCoverflow();
+                            updateCoverflow();
+                        });
                     },
                     onUpdate: (self) => {
                         const n = Math.min(items.length, Math.round(self.progress * (items.length - 1)) + 1);
@@ -786,7 +804,6 @@
                     },
                 },
             });
-            updateCoverflow();
 
             projectsST = slide.scrollTrigger;
             items.forEach((item, i) => {
@@ -807,40 +824,17 @@
             });
         }
 
-        // 11c. Section entry clip-path reveals (scrub on desktop, once on mobile)
-        {
-            const clipSections = gsap.utils.toArray('#services, #experience, #skills, #process, #contact');
-            const mm = gsap.matchMedia();
-            mm.add('(min-width: 768px)', () => {
-                clipSections.forEach((sec) => {
-                    gsap.fromTo(sec, { clipPath: 'circle(0% at 50% 0%)' }, {
-                        clipPath: 'circle(160% at 50% 0%)',
-                        ease: 'none',
-                        scrollTrigger: { trigger: sec, start: 'top 95%', end: 'top 40%', scrub: 0.8 },
-                    });
-                });
-            });
-            mm.add('(max-width: 767px)', () => {
-                clipSections.forEach((sec) => {
-                    gsap.fromTo(sec, { clipPath: 'circle(0% at 50% 0%)' }, {
-                        clipPath: 'circle(160% at 50% 0%)',
-                        duration: 0.85,
-                        ease: 'power3.out',
-                        clearProps: 'clipPath',
-                        scrollTrigger: { trigger: sec, start: 'top 90%', once: true },
-                    });
-                });
-            });
-        }
-
         // 11b. Phone mockup turns toward you as Projects arrive
         gsap.fromTo('.phone', { rotateY: -38, rotateX: 14, y: 40 }, {
             rotateY: -10, rotateX: 4, y: 0, ease: 'none',
             scrollTrigger: { trigger: '#projects', start: 'top 85%', end: 'top top', scrub: 1 },
         });
-
-        // 12. Process: pinned 3D card deck on desktop; plain fill list on mobile / reduce-motion
+        setTimeout(initBelowFoldB, 0);
+        };
+        const initBelowFoldB = () => {
+        // 11c & 12. Section entry clip-path reveals + Process pinned 3D card deck (single matchMedia)
         {
+            const clipSections = gsap.utils.toArray('#services, #experience, #skills, #process, #contact');
             const processSec = document.getElementById('process');
             const steps = gsap.utils.toArray('.step');
             const head = processSec?.querySelector('.section-head');
@@ -854,8 +848,16 @@
             }
             const curEl = countEl?.querySelector('.process-count-cur');
 
-            const mmDeck = gsap.matchMedia();
-            mmDeck.add('(min-width: 768px)', () => {
+            const mm = gsap.matchMedia();
+            mm.add('(min-width: 768px)', () => {
+                clipSections.forEach((sec) => {
+                    gsap.fromTo(sec, { clipPath: 'circle(0% at 50% 0%)' }, {
+                        clipPath: 'circle(160% at 50% 0%)',
+                        ease: 'none',
+                        scrollTrigger: { trigger: sec, start: 'top 95%', end: 'top 40%', scrub: 0.8 },
+                    });
+                });
+
                 if (!processSec || !steps.length || reduceMotion) return;
                 processSec.classList.add('is-deck');
                 let lastIdx = 0;
@@ -923,7 +925,17 @@
                 };
             });
 
-            mmDeck.add('(max-width: 767px)', () => {
+            mm.add('(max-width: 767px)', () => {
+                clipSections.forEach((sec) => {
+                    gsap.fromTo(sec, { clipPath: 'circle(0% at 50% 0%)' }, {
+                        clipPath: 'circle(160% at 50% 0%)',
+                        duration: 0.85,
+                        ease: 'power3.out',
+                        clearProps: 'clipPath',
+                        scrollTrigger: { trigger: sec, start: 'top 90%', once: true },
+                    });
+                });
+
                 ScrollTrigger.create({
                     trigger: '#steps', start: 'top 75%', end: 'bottom 45%', scrub: true,
                     onUpdate: (self) => {
@@ -937,6 +949,13 @@
                 gsap.fromTo(steps, { y: 60, opacity: 0 }, {
                     y: 0, opacity: 1, stagger: 0.12, duration: 0.9, ease: 'power3.out',
                     scrollTrigger: { trigger: '#steps', start: 'top 85%', once: true },
+                });
+
+                gsap.utils.toArray('.skill-col').forEach((col, i) => {
+                    gsap.fromTo(col.querySelectorAll('li'), { yPercent: 80, opacity: 0 }, {
+                        yPercent: 0, opacity: 1, stagger: 0.06, duration: 0.9, delay: i * 0.08, ease: 'power3.out', clearProps: 'transform,opacity',
+                        scrollTrigger: { trigger: col, start: 'top 85%', once: true },
+                    });
                 });
             });
         }
@@ -952,7 +971,7 @@
         });
 
         // 14. Contact headline letters rise
-        gsap.fromTo(splitChars(document.getElementById('contactTitle')), { yPercent: 110, opacity: 0, rotate: 8 }, {
+        gsap.fromTo(contactChars, { yPercent: 110, opacity: 0, rotate: 8 }, {
             yPercent: 0, opacity: 1, rotate: 0, stagger: 0.025, ease: 'power2.out',
             scrollTrigger: { trigger: '#contact', start: 'top 80%', end: 'top 35%', scrub: 1 },
         });
@@ -967,7 +986,7 @@
         });
 
         // 15. Footer name rises letter by letter
-        gsap.fromTo(splitChars(document.getElementById('footerName')), { yPercent: 120, rotate: 14, opacity: 0 }, {
+        gsap.fromTo(footerChars, { yPercent: 120, rotate: 14, opacity: 0 }, {
             yPercent: 0, rotate: 0, opacity: 1, stagger: 0.03, ease: 'power3.out',
             scrollTrigger: { trigger: '.footer', start: 'top bottom', end: 'bottom bottom', scrub: 1 },
         });
@@ -987,7 +1006,8 @@
             },
         });
 
-        if (document.fonts) document.fonts.ready.then(() => ScrollTrigger.refresh());
+        };
+        setTimeout(ensureBelowFold, 80);
     }
 
     // ---- Cursor ring + magnetic buttons ------------------------------
@@ -1052,6 +1072,7 @@
             return;
         }
 
+        const yieldFrame = () => new Promise((r) => setTimeout(r, 30));
         let renderer;
         try {
             renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
@@ -1059,6 +1080,7 @@
             canvas.remove();
             return;
         }
+        await yieldFrame();
 
         const small = window.innerWidth < 768;
         const dpr = Math.min(window.devicePixelRatio, small ? 1.5 : 2);
@@ -1071,10 +1093,7 @@
 
         const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
         if (lowEnd) root.classList.add('perf-low');
-        if (document.fonts?.ready) {
-            await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
-        }
-        const COUNT = small ? (lowEnd ? 3500 : 5000) : (lowEnd ? 7000 : 11000);
+        const COUNT = small ? (lowEnd ? 1800 : 4500) : (lowEnd ? 2800 : 9000);
         const sphere = new Float32Array(COUNT * 3);
         const galaxy = new Float32Array(COUNT * 3);
         const wave = new Float32Array(COUNT * 3);
@@ -1084,19 +1103,18 @@
         const rand = new Float32Array(COUNT);
         const tones = new Float32Array(COUNT);
 
-        // Sample "BP" monogram pixels from an offscreen 2D canvas
-        const monoHits = [];
-        {
+        const fillMono = () => {
+            const monoHits = [];
             const mc = document.createElement('canvas');
-            mc.width = 240;
-            mc.height = 130;
+            mc.width = 180;
+            mc.height = 100;
             const mctx = mc.getContext('2d');
             if (mctx) {
                 mctx.fillStyle = '#fff';
                 mctx.textAlign = 'center';
                 mctx.textBaseline = 'middle';
-                mctx.font = '800 96px "Bricolage Grotesque", sans-serif';
-                mctx.fillText('BP', mc.width / 2, mc.height / 2 + 4);
+                mctx.font = '800 74px "Bricolage Grotesque", sans-serif';
+                mctx.fillText('BP', mc.width / 2, mc.height / 2 + 3);
                 const px = mctx.getImageData(0, 0, mc.width, mc.height).data;
                 for (let py = 0; py < mc.height; py++) {
                     for (let pxx = 0; pxx < mc.width; pxx++) {
@@ -1115,8 +1133,22 @@
                     monoHits[j] = tmp;
                 }
             }
-        }
-        const monoLimit = Math.min(monoHits.length, Math.floor(COUNT * 0.78));
+            const monoLimit = Math.min(monoHits.length, Math.floor(COUNT * 0.78));
+            for (let i = 0; i < COUNT; i++) {
+                const i3 = i * 3;
+                if (i < monoLimit) {
+                    mono[i3] = monoHits[i][0] + (Math.random() - 0.5) * 0.03;
+                    mono[i3 + 1] = monoHits[i][1] + (Math.random() - 0.5) * 0.03;
+                    mono[i3 + 2] = (Math.random() - 0.5) * 0.22;
+                } else {
+                    const da = Math.random() * Math.PI * 2;
+                    const dr = 2.4 + Math.random() * 2.8;
+                    mono[i3] = Math.cos(da) * dr * 1.25;
+                    mono[i3 + 1] = Math.sin(da) * dr * 0.75;
+                    mono[i3 + 2] = (Math.random() - 0.5) * 1.8;
+                }
+            }
+        };
 
         const golden = Math.PI * (3 - Math.sqrt(5));
         const gridSide = Math.ceil(Math.sqrt(COUNT));
@@ -1164,33 +1196,35 @@
             scatter[i3 + 1] = (Math.random() - 0.5) * 16;
             scatter[i3 + 2] = (Math.random() - 0.5) * 14;
 
-            // Finale "BP" monogram + ambient dust for extra points
-            if (i < monoLimit) {
-                mono[i3] = monoHits[i][0] + (Math.random() - 0.5) * 0.03;
-                mono[i3 + 1] = monoHits[i][1] + (Math.random() - 0.5) * 0.03;
-                mono[i3 + 2] = (Math.random() - 0.5) * 0.22;
-            } else {
-                const da = Math.random() * Math.PI * 2;
-                const dr = 2.4 + Math.random() * 2.8;
-                mono[i3] = Math.cos(da) * dr * 1.25;
-                mono[i3 + 1] = Math.sin(da) * dr * 0.75;
-                mono[i3 + 2] = (Math.random() - 0.5) * 1.8;
-            }
+            mono[i3] = sphere[i3];
+            mono[i3 + 1] = sphere[i3 + 1];
+            mono[i3 + 2] = sphere[i3 + 2];
 
             rand[i] = Math.random();
             const p = Math.random();
             tones[i] = p < 0.22 ? 0 : p < 0.8 ? 1 : 2;
         }
+        await yieldFrame();
 
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(sphere, 3));
         geometry.setAttribute('aGalaxy', new THREE.BufferAttribute(galaxy, 3));
         geometry.setAttribute('aWave', new THREE.BufferAttribute(wave, 3));
         geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 3));
-        geometry.setAttribute('aMono', new THREE.BufferAttribute(mono, 3));
+        const monoAttr = new THREE.BufferAttribute(mono, 3);
+        geometry.setAttribute('aMono', monoAttr);
         geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
         geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
         geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
+        if (document.fonts?.ready) {
+            document.fonts.ready.then(() => {
+                fillMono();
+                monoAttr.needsUpdate = true;
+            });
+        } else {
+            fillMono();
+            monoAttr.needsUpdate = true;
+        }
 
         const uniforms = {
             uTime: { value: 0 },
@@ -1322,8 +1356,9 @@
         const group = new THREE.Group();
         group.add(points);
         scene.add(group);
+        await yieldFrame();
 
-        // Hero glass thread knot (desktop, capable hardware, motion enabled)
+        // Hero glass thread knot + post-processing (deferred slightly so initial WebGL frame stays < 50ms)
         let knotMesh = null;
         let knotMat = null;
         let composer = null;
@@ -1332,14 +1367,16 @@
         let dropComposer = false;
         let hideKnot = false;
         let activeDpr = dpr;
-        if (!(small || root.classList.contains('perf-low') || reduceMotion)) {
+        const initEnhancements = async () => {
+            if (small || root.classList.contains('perf-low') || hideKnot || reduceMotion) return;
             try {
                 const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
                 const pmrem = new THREE.PMREMGenerator(renderer);
                 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
                 pmrem.dispose();
+                await yieldFrame();
 
-                const knotGeo = new THREE.TorusKnotGeometry(1.05, 0.26, 180, 28, 2, 3);
+                const knotGeo = new THREE.TorusKnotGeometry(1.05, 0.26, 128, 20, 2, 3);
                 knotMat = new THREE.MeshPhysicalMaterial({
                     color: 0xffffff,
                     transmission: 1,
@@ -1359,7 +1396,9 @@
                 knotMesh.renderOrder = 1;
                 scene.add(knotMesh);
             } catch (err) { /* RoomEnvironment optional; particle scene still runs */ }
+            await yieldFrame();
 
+            if (small || root.classList.contains('perf-low') || dropComposer || reduceMotion) return;
             try {
                 const [
                     { EffectComposer },
@@ -1373,7 +1412,7 @@
                     import('three/addons/postprocessing/ShaderPass.js'),
                 ]);
                 composer = new EffectComposer(renderer);
-                composer.setPixelRatio(dpr);
+                composer.setPixelRatio(activeDpr);
                 composer.setSize(window.innerWidth, window.innerHeight);
 
                 const renderPass = new RenderPass(scene, camera);
@@ -1386,7 +1425,9 @@
                     0.42,
                     0.22
                 );
+                bloomPass.enabled = themePalette().mode !== 'light';
                 composer.addPass(bloomPass);
+                await yieldFrame();
 
                 postPass = new ShaderPass({
                     uniforms: {
@@ -1427,7 +1468,7 @@
                 bloomPass = null;
                 postPass = null;
             }
-        }
+        };
 
         let sceneReady = false;
         function setSceneTheme(t) {
@@ -1613,12 +1654,12 @@
             const ft = now - prev;
             prev = now;
             render(now);
-            if (ft > 250) return;
             frames++;
-            slowTime += ft;
-            if (slowTime >= 2000 && frames >= 20) {
-                const avg = slowTime / frames;
-                if (avg > 22 && level < 3) {
+            slowTime += Math.min(ft, 150);
+            const avg = slowTime / frames;
+            const severe = frames >= 6 && avg > 55;
+            if (severe || (slowTime >= 2000 && frames >= 10)) {
+                if ((severe || avg > 22) && level < 3) {
                     level++;
                     if (level === 1 && !composer) level++;
                     if (level === 1) {
@@ -1663,6 +1704,7 @@
             syncLoop();
         });
         syncLoop();
+        setTimeout(() => initEnhancements(), 120);
     }
 
 
@@ -2676,18 +2718,29 @@
         window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
     }
 
-    if (hasGsap) ScrollTrigger.config({ ignoreMobileResize: true });
+    if (hasGsap) ScrollTrigger.config({ ignoreMobileResize: true, autoRefreshEvents: 'visibilitychange,resize' });
     initLinks();
-    initPalette();
-    initTerminal();
-    initBrief();
-    initGitHub();
-    initPhone();
-    initSkillsSphere();
-    initMarquee();
-    initMotion();
     initExtras();
-    initCursor();
-    initScene();
-    initChat();
+    initMotion();
+    setTimeout(() => initScene(), 150);
+    const onNear = (el, fn) => {
+        if (!el || !('IntersectionObserver' in window)) { fn(); return; }
+        const io = new IntersectionObserver(([e]) => {
+            if (!e.isIntersecting) return;
+            io.disconnect();
+            fn();
+        }, { rootMargin: '500px' });
+        io.observe(el);
+    };
+    onNear(document.getElementById('skills'), initSkillsSphere);
+    onNear(document.getElementById('skills'), initMarquee);
+    onNear(document.getElementById('projects'), initGitHub);
+    onNear(document.getElementById('ctaBand'), initBrief);
+    onNear(document.querySelector('.phone-screen'), initPhone);
+    setTimeout(() => {
+        initPalette();
+        initTerminal();
+        initCursor();
+        initChat();
+    }, 120);
 })();

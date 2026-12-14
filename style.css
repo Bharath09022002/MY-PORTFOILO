@@ -156,8 +156,8 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
 /* ---------- Hero ---------- */
 .hero {
     position: relative; min-height: 100vh; min-height: 100svh;
-    display: flex; align-items: flex-end;
-    padding: 7rem 0 clamp(2.5rem, 6vh, 4rem);
+    display: flex; align-items: flex-start;
+    padding: clamp(7.5rem, 18vh, 11rem) 0 clamp(2.5rem, 6vh, 4rem);
 }
 .hero-inner { will-change: transform, opacity; }
 
@@ -167,22 +167,22 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
     will-change: opacity, transform;
 }
 .hero-aurora {
-    position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.55;
+    position: absolute; border-radius: 50%; opacity: 0.48;
     will-change: transform;
 }
 .hero-aurora.a1 {
     width: 55vw; height: 55vw; right: -10vw; top: -18vw;
-    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent), transparent 65%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 52%, transparent) 0%, color-mix(in srgb, var(--accent) 18%, transparent) 38%, transparent 70%);
     animation: aurora-a 22s ease-in-out infinite alternate;
 }
 .hero-aurora.a2 {
     width: 45vw; height: 45vw; left: -14vw; top: 20vh;
-    background: radial-gradient(circle, color-mix(in srgb, var(--surface-2) 80%, transparent), transparent 65%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--surface-2) 78%, transparent) 0%, color-mix(in srgb, var(--surface-2) 28%, transparent) 40%, transparent 72%);
     animation: aurora-b 28s ease-in-out infinite alternate;
 }
 .hero-aurora.a3 {
-    width: 32vw; height: 32vw; left: 38vw; bottom: -8vw; opacity: 0.35;
-    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 40%, var(--text) 10%), transparent 65%);
+    width: 32vw; height: 32vw; left: 38vw; bottom: -8vw; opacity: 0.32;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 38%, var(--text) 10%) 0%, color-mix(in srgb, var(--accent) 12%, transparent) 40%, transparent 70%);
     animation: aurora-c 18s ease-in-out infinite alternate;
 }
 @keyframes aurora-a { to { transform: translate3d(-8vw, 10vh, 0) scale(1.15); } }
@@ -197,25 +197,25 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
     opacity: 0.6;
 }
 .hero-floor {
-    position: absolute; left: -50%; right: -50%; bottom: 0; height: 90vh;
+    position: absolute; left: -50%; right: -50%; bottom: -64px; height: calc(90vh + 64px);
     background-image:
         linear-gradient(color-mix(in srgb, var(--accent) 35%, transparent) 1px, transparent 1px),
         linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, transparent) 1px, transparent 1px);
     background-size: 64px 64px;
-    transform: perspective(700px) rotateX(68deg); transform-origin: 50% 100%;
+    transform: perspective(700px) rotateX(68deg) translate3d(0, 0, 0); transform-origin: 50% 100%;
     -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 85%);
     mask-image: linear-gradient(to top, #000 0%, transparent 85%);
     opacity: 0.6;
+    will-change: transform;
     animation: floor-run 6s linear infinite;
 }
-@keyframes floor-run { to { background-position: 0 64px, 0 0; } }
+@keyframes floor-run { to { transform: perspective(700px) rotateX(68deg) translate3d(0, 64px, 0); } }
 :root[style*="color-scheme: light"] .hero-aurora { opacity: 0.4; mix-blend-mode: multiply; }
 :root[style*="color-scheme: light"] .hero-floor { opacity: 0.5; }
-.perf-low .hero-aurora { filter: blur(50px); animation: none; }
+.perf-low .hero-aurora { animation: none; }
 .perf-low .hero-floor { animation: none; }
 @media (max-width: 767px) {
-    .hero-aurora { filter: blur(50px); }
-    .hero-floor { height: 60vh; }
+    .hero-floor { height: calc(60vh + 64px); }
 }
 @media (prefers-reduced-motion: reduce) {
     .hero-aurora, .hero-floor { animation: none; }
@@ -236,7 +236,8 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
 .hero-title {
     font-size: var(--step-hero); font-weight: 800;
     font-variation-settings: "wdth" 80, "opsz" 96;
-    line-height: 0.88; letter-spacing: -0.035em;
+    line-height: 0.88; letter-spacing: -0.035em; font-kerning: none;
+    min-height: 1.85em;
 }
 .mask { display: block; overflow: hidden; padding-bottom: 0.06em; }
 .hero-line { display: block; will-change: transform; }
@@ -246,7 +247,7 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
     display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1.5rem 2rem;
     margin-top: clamp(1.75rem, 4vh, 2.75rem);
 }
-.hero-lede { max-width: 38ch; font-size: var(--step-1); line-height: 1.45; }
+.hero-lede { max-width: 38ch; font-size: var(--step-1); line-height: 1.45; min-height: 4.35em; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
 .hero-facts {
@@ -255,7 +256,7 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
 }
 .hero-facts div { padding: 1rem 1rem 0 0; }
 .hero-facts dt { font-size: var(--step--1); color: var(--muted); }
-.hero-facts dd { font-weight: 600; }
+.hero-facts dd { font-weight: 600; min-height: 1.6em; }
 
 /* ---------- Section layout ---------- */
 .section { padding: var(--section-space) 0; }
@@ -591,7 +592,7 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
 .js .hero-line { transform: translateY(105%); }
 .js .hero-status,
 .js .hero-foot,
-.js .hero-facts { opacity: 0; }
+.js .hero-facts { opacity: 0.05; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1100px) {
@@ -700,6 +701,7 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
     letter-spacing: -0.04em;
     color: var(--accent);
     font-variant-numeric: tabular-nums;
+    min-width: 3ch; text-align: center;
 }
 .loader-bar {
     position: absolute; left: var(--gutter); right: var(--gutter); bottom: 12vh;
