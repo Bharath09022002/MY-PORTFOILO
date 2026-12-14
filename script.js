@@ -12,7 +12,6 @@
     // it falls back to opening the visitor's email app with the message filled in.
     const FORM_ENDPOINT = '/api/contact';
     const EMAIL = 'bharath.parthiban.official@gmail.com';
-    const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
     // Paste your Cal.com or Calendly link here to show the "Book a call" buttons. Empty = hidden.
     const BOOKING_URL = '';
     const CV_URL = '/public/Bharath-Parthipan-CV.pdf';
@@ -243,6 +242,7 @@
         rotX: 0,
         scale: 1,
         camZ: 9,
+        knot: 1,
         velocity: 0,
     };
 
@@ -637,6 +637,12 @@
             scrollTrigger: { trigger: '#about', start: 'top bottom', end: 'top top', scrub: 1.2 },
         });
 
+        // 4b. Hero thread knot scales to 0 and spins out across #home -> #about
+        gsap.fromTo(scene3d, { knot: 1 }, {
+            knot: 0, ease: 'power2.in', immediateRender: false,
+            scrollTrigger: { trigger: '#home', start: 'top top', end: 'bottom 25%', scrub: 1 },
+        });
+
         // 5. About statement lights up word by word
         gsap.fromTo(splitWords(document.getElementById('aboutStatement')), { opacity: 0.14 }, {
             opacity: 1, stagger: 0.05, ease: 'none',
@@ -895,7 +901,7 @@
         const canvas = document.getElementById('scene-canvas');
         let THREE;
         try {
-            THREE = await import(THREE_URL);
+            THREE = await import('three');
         } catch (err) {
             canvas.remove();
             return;
@@ -1114,11 +1120,44 @@
         group.add(points);
         scene.add(group);
 
+        // Hero glass thread knot (desktop, capable hardware, motion enabled)
+        let knotMesh = null;
+        let knotMat = null;
+        if (!(small || root.classList.contains('perf-low') || reduceMotion)) {
+            try {
+                const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+                const pmrem = new THREE.PMREMGenerator(renderer);
+                scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+                pmrem.dispose();
+
+                const knotGeo = new THREE.TorusKnotGeometry(1.05, 0.26, 180, 28, 2, 3);
+                knotMat = new THREE.MeshPhysicalMaterial({
+                    color: 0xffffff,
+                    transmission: 1,
+                    roughness: 0.15,
+                    metalness: 0,
+                    thickness: 1.4,
+                    ior: 1.45,
+                    iridescence: 0.9,
+                    iridescenceIOR: 1.3,
+                    attenuationColor: new THREE.Color(themePalette().accent),
+                    attenuationDistance: 1.6,
+                    clearcoat: 0.85,
+                    clearcoatRoughness: 0.1,
+                    envMapIntensity: 1.35,
+                });
+                knotMesh = new THREE.Mesh(knotGeo, knotMat);
+                knotMesh.renderOrder = 1;
+                scene.add(knotMesh);
+            } catch (err) { /* RoomEnvironment optional; particle scene still runs */ }
+        }
+
         let sceneReady = false;
         function setSceneTheme(t) {
             uniforms.uC0.value.set(t.accent);
             uniforms.uC1.value.set(t.p1);
             uniforms.uC2.value.set(t.p2);
+            if (knotMat) knotMat.attenuationColor.set(t.accent);
             const light = t.mode === 'light';
             material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
             material.needsUpdate = true;
@@ -1175,6 +1214,7 @@
         window.addEventListener('resize', resize);
 
         let spin = 0;
+        let knotSpin = 0;
         let lastT = 0;
         function render(time) {
             const t = time * 0.001;
@@ -1210,6 +1250,20 @@
             group.rotation.x = scene3d.rotX + pointer.y * 0.12 + tilt.y * 0.25;
             group.rotation.y = pointer.x * 0.3 + tilt.x * 0.45;
             camera.position.z = scene3d.camZ;
+
+            if (knotMesh) {
+                const knotAmount = Math.max(0, scene3d.knot * (1 - scene3d.intro * 0.85));
+                const showKnot = !(window.innerWidth < 768 || root.classList.contains('perf-low') || reduceMotion) && knotAmount > 0.005;
+                knotMesh.visible = showKnot;
+                if (showKnot) {
+                    knotSpin += dt * 0.22;
+                    knotMesh.position.set(2.45 * xFactor, 0.25, 0.4);
+                    knotMesh.scale.setScalar(knotAmount);
+                    knotMesh.rotation.x = 0.25 + pointer.y * 0.35 + (1 - scene3d.knot) * 1.4;
+                    knotMesh.rotation.y = knotSpin + pointer.x * 0.55 + (1 - scene3d.knot) * Math.PI * 2.5;
+                    knotMesh.rotation.z = pointer.x * -0.15;
+                }
+            }
 
             // Project the cursor onto the scene plane, in the cloud's local space
             const active = (finePointer || touchActive) && time - lastMove < 1800;

@@ -1,12 +1,12 @@
 # STATUS
 
-Updated: 2026-12-14T00:00:00Z
-Agent: Claude (plan written; not started)
-Current phase: 1
+Updated: 2026-12-14T10:50:00+05:30
+Agent: Antigravity
+Current phase: 2
 
 | Phase | Title | State | Commit | Gate evidence |
 |---|---|---|---|---|
-| 1 | Import map + hero 3D thread knot | TODO |  |  |
+| 1 | Import map + hero 3D thread knot | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 (default & 1440x900 perfLow:false); `index.html:73` importmap; `script.js:1126` guard, `script.js:1128` `RoomEnvironment`, `script.js:1133` `TorusKnotGeometry`, `script.js:1134` `MeshPhysicalMaterial` |
 | 2 | Bloom + velocity chromatic aberration | TODO |  |  |
 | 3 | Projects coverflow + section clip reveals | TODO |  |  |
 | 4 | Skills 3D tag sphere | TODO |  |  |
