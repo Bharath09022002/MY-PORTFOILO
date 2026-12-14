@@ -338,8 +338,9 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
 .projects-track {
     display: flex; align-items: stretch; gap: clamp(1.25rem, 2.5vw, 2rem);
     width: max-content; padding: 0 var(--gutter); will-change: transform;
+    perspective: 1400px; transform-style: preserve-3d;
 }
-.project { width: min(80vw, 860px); flex-shrink: 0; }
+.project { width: min(80vw, 860px); flex-shrink: 0; transform-style: preserve-3d; }
 
 .project-card {
     height: 100%;

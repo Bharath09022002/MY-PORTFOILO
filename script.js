@@ -724,16 +724,44 @@
             scrollTrigger: { trigger: '#projects', start: 'top bottom', end: 'top top', scrub: 1.2 },
         });
 
-        // 11. Projects: pinned horizontal track, 3D card turns, image parallax (all screen sizes)
+        // 11. Projects: pinned horizontal track, coverflow 3D depth, image parallax (all screen sizes)
         {
             const track = document.getElementById('projectsTrack');
             const counter = document.getElementById('projectIndex');
             const items = gsap.utils.toArray('.project');
             const distance = () => Math.max(0, track.scrollWidth - window.innerWidth);
+            const coverflowSetters = items.map((item) => ({
+                setRotY: gsap.quickSetter(item, 'rotateY', 'deg'),
+                setZ: gsap.quickSetter(item, 'z', 'px'),
+                setScale: gsap.quickSetter(item, 'scale'),
+                setOpacity: gsap.quickSetter(item, 'opacity'),
+            }));
+            let itemMetrics = [];
+            const measureCoverflow = () => {
+                itemMetrics = items.map((item) => ({
+                    center: item.offsetLeft + item.offsetWidth * 0.5,
+                }));
+            };
+            const updateCoverflow = () => {
+                if (!itemMetrics.length) measureCoverflow();
+                const trackX = Number(gsap.getProperty(track, 'x')) || 0;
+                const viewCenter = window.innerWidth * 0.5;
+                const halfSpan = Math.max(320, window.innerWidth * 0.55);
+                for (let i = 0; i < items.length; i++) {
+                    const d = Math.max(-1.4, Math.min(1.4, (itemMetrics[i].center + trackX - viewCenter) / halfSpan));
+                    const absD = Math.abs(d);
+                    coverflowSetters[i].setRotY(-d * 24);
+                    coverflowSetters[i].setZ(-absD * 220);
+                    coverflowSetters[i].setScale(Math.max(0.78, 1 - absD * 0.14));
+                    coverflowSetters[i].setOpacity(Math.max(0.45, 1 - absD * 0.35));
+                }
+            };
+            measureCoverflow();
 
             const slide = gsap.to(track, {
                 x: () => -distance(),
                 ease: 'none',
+                onUpdate: updateCoverflow,
                 scrollTrigger: {
                     trigger: '#projects',
                     start: 'top top',
@@ -742,26 +770,20 @@
                     scrub: 1,
                     anticipatePin: 1,
                     invalidateOnRefresh: true,
+                    onRefresh: () => {
+                        measureCoverflow();
+                        updateCoverflow();
+                    },
                     onUpdate: (self) => {
                         const n = Math.min(items.length, Math.round(self.progress * (items.length - 1)) + 1);
                         counter.textContent = String(n).padStart(2, '0');
                     },
                 },
             });
+            updateCoverflow();
 
             projectsST = slide.scrollTrigger;
             items.forEach((item, i) => {
-                const card = item.querySelector('.project-card');
-                if (i > 0) {
-                    gsap.fromTo(card, { rotateY: -38, z: -280, opacity: 0.3 }, {
-                        rotateY: 0, z: 0, opacity: 1, ease: 'none',
-                        scrollTrigger: { trigger: item, containerAnimation: slide, start: 'left right', end: 'left 45%', scrub: true },
-                    });
-                }
-                gsap.fromTo(card, { rotateY: 0, z: 0, opacity: 1 }, {
-                    rotateY: 28, z: -220, opacity: 0.3, ease: 'none', immediateRender: false,
-                    scrollTrigger: { trigger: item, containerAnimation: slide, start: 'right 50%', end: 'right left', scrub: true },
-                });
                 const media = item.querySelector('.project-media');
                 if (media && i > 0) {
                     gsap.fromTo(media, { clipPath: 'inset(0% 100% 0% 0%)' }, {
@@ -776,6 +798,32 @@
                         scrollTrigger: { trigger: item, containerAnimation: slide, start: 'left right', end: 'right left', scrub: true },
                     });
                 }
+            });
+        }
+
+        // 11c. Section entry clip-path reveals (scrub on desktop, once on mobile)
+        {
+            const clipSections = gsap.utils.toArray('#services, #experience, #skills, #process, #contact');
+            const mm = gsap.matchMedia();
+            mm.add('(min-width: 768px)', () => {
+                clipSections.forEach((sec) => {
+                    gsap.fromTo(sec, { clipPath: 'circle(0% at 50% 0%)' }, {
+                        clipPath: 'circle(160% at 50% 0%)',
+                        ease: 'none',
+                        scrollTrigger: { trigger: sec, start: 'top 95%', end: 'top 40%', scrub: 0.8 },
+                    });
+                });
+            });
+            mm.add('(max-width: 767px)', () => {
+                clipSections.forEach((sec) => {
+                    gsap.fromTo(sec, { clipPath: 'circle(0% at 50% 0%)' }, {
+                        clipPath: 'circle(160% at 50% 0%)',
+                        duration: 0.85,
+                        ease: 'power3.out',
+                        clearProps: 'clipPath',
+                        scrollTrigger: { trigger: sec, start: 'top 90%', once: true },
+                    });
+                });
             });
         }
 
@@ -865,11 +913,13 @@
             cursor.classList.toggle('is-link', !!e.target.closest(HOVERABLE));
         }, { passive: true });
 
-        // Project cards tilt toward the cursor
+        // Project cards tilt toward the cursor (on inner .project-card to compose with coverflow)
         gsap.utils.toArray('.project').forEach((item) => {
-            gsap.set(item, { transformPerspective: 1100 });
-            const rx = gsap.quickTo(item, 'rotationX', { duration: 0.6, ease: 'power3' });
-            const ry = gsap.quickTo(item, 'rotationY', { duration: 0.6, ease: 'power3' });
+            const card = item.querySelector('.project-card');
+            if (!card) return;
+            gsap.set(card, { transformPerspective: 1100 });
+            const rx = gsap.quickTo(card, 'rotationX', { duration: 0.6, ease: 'power3' });
+            const ry = gsap.quickTo(card, 'rotationY', { duration: 0.6, ease: 'power3' });
             item.addEventListener('pointermove', (e) => {
                 const r = item.getBoundingClientRect();
                 ry(((e.clientX - r.left) / r.width - 0.5) * 10);
