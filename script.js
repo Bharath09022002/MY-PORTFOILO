@@ -247,8 +247,10 @@
         writeFade: 0,
         writeFly: 0,
         writeShort: 0,
+        dash: 0,
         ready: false,
         onReady: null,
+        buildWaypoints: null,
     };
 
     // ---- Smooth scroll ------------------------------------------------
@@ -737,10 +739,12 @@
             });
         });
 
-        // 4. Scene: ambient dust -> galaxy as About arrives
-        gsap.fromTo(scene3d, { stage: 0, x: 0, rotX: 0, camZ: 9 }, {
-            stage: 1, x: 0, rotX: 1.05, camZ: 7, ease: 'none', immediateRender: false,
-            scrollTrigger: { trigger: '#about', start: 'top bottom', end: 'top top', scrub: 1.2 },
+        // 4. Hero exit: dragon dashes forward with flared mane leading toward About
+        ScrollTrigger.create({
+            trigger: '#home',
+            start: 'top top',
+            end: 'bottom 55%',
+            onLeave: () => { scene3d.dash = 1; },
         });
 
         // 5. About statement lights up word by word
@@ -771,8 +775,7 @@
         });
         kinetic
             .fromTo('.interlude-caption', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.8 }, 0.3)
-            .to('.interlude-caption', { opacity: 0, y: -30, duration: 0.6 }, '-=0.8')
-            .fromTo(scene3d, { camZ: 7 }, { camZ: 4, duration: kinetic.duration(), ease: 'none', immediateRender: false }, 0);
+            .to('.interlude-caption', { opacity: 0, y: -30, duration: 0.6 }, '-=0.8');
 
         // 6c. Services: cards slide up and stack, older ones sink back
         const services = gsap.utils.toArray('.service');
@@ -791,12 +794,6 @@
             }
         });
 
-        // 7. Scene: galaxy -> wave field for Experience and Skills
-        gsap.fromTo(scene3d, { stage: 1, y: 0, rotX: 1.05, camZ: 4 }, {
-            stage: 2, y: -2.1, rotX: 0.3, camZ: 8, ease: 'none', immediateRender: false,
-            scrollTrigger: { trigger: '#experience', start: 'top bottom', end: 'top 25%', scrub: 1.2 },
-        });
-
         // 8. Timeline line draws and each dot lights as it's reached
         gsap.fromTo(progress, { scaleY: 0 }, {
             scaleY: 1, ease: 'none',
@@ -812,12 +809,6 @@
         setTimeout(initBelowFoldMid, 0);
         };
         const initBelowFoldMid = () => {
-        // 10. Scene: wave -> ring as Projects arrive
-        gsap.fromTo(scene3d, { stage: 2, y: -2.1, rotX: 0.3, camZ: 8 }, {
-            stage: 3, y: 0, rotX: 0, camZ: 10, ease: 'none', immediateRender: false,
-            scrollTrigger: { trigger: '#projects', start: 'top bottom', end: 'top top', scrub: 1.2 },
-        });
-
         // 11. Projects: pinned horizontal track, coverflow 3D depth, image parallax (all screen sizes)
         {
             const track = document.getElementById('projectsTrack');
@@ -1030,15 +1021,13 @@
             });
         }
 
-        // 13. Scene: ring -> sphere -> "BP" monogram beside the contact form
-        gsap.fromTo(scene3d, { stage: 3, x: 0, scale: 1, camZ: 10 }, {
-            stage: 4, x: 2.6, scale: 0.7, camZ: 9, ease: 'none', immediateRender: false,
-            scrollTrigger: { trigger: '#contact', start: 'top bottom', end: 'top 55%', scrub: 1.2 },
+        // 13. Scene: dragon dives in and dissolves into the "BP" monogram beside the contact form
+        gsap.fromTo(scene3d, { stage: 0, x: 0, scale: 1 }, {
+            stage: 1, x: 2.3, scale: 0.88, ease: 'none', immediateRender: false,
+            scrollTrigger: { trigger: '#contact', start: 'top 65%', end: 'top 18%', scrub: 1.2 },
         });
-        gsap.fromTo(scene3d, { stage: 4, x: 2.6, scale: 0.7, camZ: 9 }, {
-            stage: 5, x: 2.3, scale: 0.88, camZ: 9, ease: 'none', immediateRender: false,
-            scrollTrigger: { trigger: '#contact', start: 'top 55%', end: 'top 18%', scrub: 1.2 },
-        });
+        if (scene3d.buildWaypoints) scene3d.buildWaypoints();
+        ScrollTrigger.addEventListener('refresh', () => scene3d.buildWaypoints?.());
 
         // 14. Contact headline letters rise
         gsap.fromTo(contactChars, { yPercent: 110, opacity: 0, rotate: 8 }, {
@@ -1164,10 +1153,7 @@
         const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
         if (lowEnd) root.classList.add('perf-low');
         const COUNT = small ? (lowEnd ? 1800 : 4500) : (lowEnd ? 2800 : 9000);
-        const sphere = new Float32Array(COUNT * 3);
-        const galaxy = new Float32Array(COUNT * 3);
-        const wave = new Float32Array(COUNT * 3);
-        const ring = new Float32Array(COUNT * 3);
+        const basePos = new Float32Array(COUNT * 3);
         const mono = new Float32Array(COUNT * 3);
         const dragonAttr = new Float32Array(COUNT * 4);
         const localAttr = new Float32Array(COUNT * 3);
@@ -1224,55 +1210,16 @@
             }
         };
 
-        const golden = Math.PI * (3 - Math.sqrt(5));
-        const gridSide = Math.ceil(Math.sqrt(COUNT));
-
         for (let i = 0; i < COUNT; i++) {
             const i3 = i * 3;
-
-            // Sphere: Fibonacci shell with a little thickness
-            const y = 1 - (i / (COUNT - 1)) * 2;
-            const rad = Math.sqrt(1 - y * y);
-            const th = golden * i;
-            const shell = 2.2 + (Math.random() - 0.5) * 0.12;
-            sphere[i3] = Math.cos(th) * rad * shell;
-            sphere[i3 + 1] = y * shell;
-            sphere[i3 + 2] = Math.sin(th) * rad * shell;
-
-            // Galaxy: three spiral arms in the XZ plane
-            const arm = i % 3;
-            const r = Math.pow(Math.random(), 0.65) * 5.2;
-            const spin = r * 1.05;
-            const branch = (arm / 3) * Math.PI * 2;
-            const spread = Math.pow(Math.random(), 3) * (Math.random() < 0.5 ? 1 : -1) * 0.6 * (1 + r * 0.15);
-            galaxy[i3] = Math.cos(branch + spin) * r + spread;
-            galaxy[i3 + 1] = (Math.random() - 0.5) * 0.35 * (1.2 - r / 5.2);
-            galaxy[i3 + 2] = Math.sin(branch + spin) * r + spread;
-
-            // Wave field: flat grid, height comes from the shader
-            const gx = i % gridSide;
-            const gz = Math.floor(i / gridSide);
-            wave[i3] = (gx / (gridSide - 1) - 0.5) * 18;
-            wave[i3 + 1] = 0;
-            wave[i3 + 2] = (gz / (gridSide - 1) - 0.5) * 10;
-
-            // Ring: torus facing the camera
-            const a = Math.random() * Math.PI * 2;
-            const b = Math.random() * Math.PI * 2;
-            const tube = 0.18 + Math.random() * 0.32;
-            const R = 3.1;
-            ring[i3] = (R + tube * Math.cos(b)) * Math.cos(a);
-            ring[i3 + 1] = (R + tube * Math.cos(b)) * Math.sin(a);
-            ring[i3 + 2] = tube * Math.sin(b);
-
             // Intro scatter
             scatter[i3] = (Math.random() - 0.5) * 26;
             scatter[i3 + 1] = (Math.random() - 0.5) * 16;
             scatter[i3 + 2] = (Math.random() - 0.5) * 14;
 
-            mono[i3] = sphere[i3];
-            mono[i3 + 1] = sphere[i3 + 1];
-            mono[i3 + 2] = sphere[i3 + 2];
+            mono[i3] = scatter[i3] * 0.15;
+            mono[i3 + 1] = scatter[i3 + 1] * 0.15;
+            mono[i3 + 2] = 0;
 
             rand[i] = Math.random();
             const p = Math.random();
@@ -1613,10 +1560,7 @@
         await yieldFrame();
 
         const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(sphere, 3));
-        geometry.setAttribute('aGalaxy', new THREE.BufferAttribute(galaxy, 3));
-        geometry.setAttribute('aWave', new THREE.BufferAttribute(wave, 3));
-        geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 3));
+        geometry.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
         const monoAttr = new THREE.BufferAttribute(mono, 3);
         geometry.setAttribute('aMono', monoAttr);
         geometry.setAttribute('aDragon', new THREE.BufferAttribute(dragonAttr, 4));
@@ -1755,9 +1699,182 @@
         dragon.target.copy(dragon.head);
         resampleDragonSpine(DRAGON_LEN);
 
+        // Phase 12: Section-based waypoint journey + scroll-up turn-around + velocity stretch
+        let journeyWaypoints = [];
+        let projectsRange = null;
+        let processRange = null;
+        let heroEndY = window.innerHeight * 0.7;
+        const textColBounds = new THREE.Vector2(0.32, 0.78);
+
+        const buildWaypoints = () => {
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const sy = window.scrollY;
+            const fovRad = (45 * Math.PI) / 180;
+            const wH = 2 * Math.tan(fovRad * 0.5) * 9;
+            const wW = wH * (vw / vh);
+            const xScale = Math.min(1.05, camera.aspect / 1.7);
+            const pxToX = (px) => (px / vw - 0.5) * wW;
+            const docTopOf = (el) => (el ? el.getBoundingClientRect().top + sy : 0);
+
+            const bodyCol = document.querySelector('#about .section-body, .section-body');
+            if (bodyCol) {
+                const br = bodyCol.getBoundingClientRect();
+                if (br.width > 80) {
+                    textColBounds.set(
+                        Math.max(0.15, Math.min(0.45, br.left / vw)),
+                        Math.max(0.6, Math.min(0.86, br.right / vw))
+                    );
+                }
+            }
+
+            const homeEl = document.getElementById('home');
+            heroEndY = homeEl ? homeEl.offsetHeight * 0.65 : vh * 0.65;
+            const aboutEl = document.getElementById('about');
+            const aboutTitle = aboutEl?.querySelector('.section-title');
+            const servicesEl = document.getElementById('services');
+            const expEl = document.getElementById('experience');
+            const timelineEl = document.getElementById('timeline');
+            const skillsEl = document.getElementById('skills');
+            const sphereWrap = document.getElementById('skillSphereWrap');
+            const projectsEl = document.getElementById('projects');
+            const processEl = document.getElementById('process');
+            const contactEl = document.getElementById('contact');
+
+            const wps = [];
+            const pushWp = (y, x, vy, z) => wps.push({ y: Math.max(0, y), x, vy, z });
+
+            pushWp(0, 3.15 * xScale, -0.15, 0);
+            pushWp(heroEndY * 0.7, 3.2 * xScale, 0.35, 0.4);
+
+            if (aboutEl) {
+                const ay = docTopOf(aboutEl) - vh * 0.35;
+                const ah = Math.max(vh * 0.7, aboutEl.offsetHeight);
+                const tr = aboutTitle?.getBoundingClientRect();
+                const tx = tr ? pxToX(tr.left + tr.width * 0.5) : -3.2 * xScale;
+                pushWp(ay, tx + 1.5, 0.9, 0.6);
+                pushWp(ay + ah * 0.35, tx - 1.3, 0.2, -0.8);
+                pushWp(ay + ah * 0.7, tx + 1.4, -0.7, 0.5);
+            }
+
+            if (servicesEl) {
+                const syTop = docTopOf(servicesEl) - vh * 0.3;
+                const sh = Math.max(vh * 0.9, servicesEl.offsetHeight);
+                pushWp(syTop + sh * 0.15, 3.8 * xScale, 0.8, 0.3);
+                pushWp(syTop + sh * 0.50, -3.7 * xScale, 0.0, -0.4);
+                pushWp(syTop + sh * 0.85, 3.8 * xScale, -0.8, 0.3);
+            }
+
+            if (expEl) {
+                const eyTop = docTopOf(expEl) - vh * 0.3;
+                const eh = Math.max(vh * 0.8, expEl.offsetHeight);
+                const tlr = timelineEl?.getBoundingClientRect();
+                const lx = tlr ? pxToX(tlr.left + 8) : -1.5 * xScale;
+                pushWp(eyTop + eh * 0.15, lx, 1.3, 0.2);
+                pushWp(eyTop + eh * 0.55, lx + 0.35, 0.0, 0.4);
+                pushWp(eyTop + eh * 0.90, lx, -1.2, 0.1);
+            }
+
+            if (skillsEl) {
+                const sky = docTopOf(skillsEl) - vh * 0.3;
+                const skh = Math.max(vh * 0.8, skillsEl.offsetHeight);
+                const sr = sphereWrap?.getBoundingClientRect();
+                const sx = sr && sr.width > 40 ? pxToX(sr.left + sr.width * 0.5) : -2.6 * xScale;
+                pushWp(sky + skh * 0.15, sx + 2.1, 1.0, 0.9);
+                pushWp(sky + skh * 0.48, sx - 2.1, -0.1, -0.9);
+                pushWp(sky + skh * 0.82, sx + 1.9, -1.0, 0.8);
+            }
+
+            projectsRange = null;
+            if (projectsEl) {
+                const stP = ScrollTrigger.getAll().find((s) => s.trigger === projectsEl && s.pin);
+                const pStart = stP ? stP.start : docTopOf(projectsEl);
+                const pEnd = stP ? stP.end : pStart + vh * 1.4;
+                projectsRange = { start: pStart, end: pEnd };
+                pushWp(pStart, 4.0 * xScale, 1.9, 0.3);
+                pushWp((pStart + pEnd) * 0.5, 0, -2.0, -0.4);
+                pushWp(pEnd, -4.0 * xScale, 1.7, 0.3);
+            }
+
+            processRange = null;
+            if (processEl) {
+                const stProc = ScrollTrigger.getAll().find((s) => s.trigger === processEl && s.pin);
+                const prStart = stProc ? stProc.start : docTopOf(processEl);
+                const prEnd = stProc ? stProc.end : prStart + vh * 1.5;
+                processRange = { start: prStart, end: prEnd };
+                pushWp(prStart, 3.6 * xScale, 0.4, 0.9);
+                pushWp((prStart + prEnd) * 0.5, -3.6 * xScale, -0.6, -0.9);
+                pushWp(prEnd, 3.2 * xScale, 0.5, 0.6);
+            }
+
+            if (contactEl) {
+                const cy = docTopOf(contactEl) - vh * 0.35;
+                const xFactor = Math.min(1, camera.aspect / 1.6);
+                pushWp(cy, 2.3 * xFactor, 0.2, 0.3);
+                pushWp(cy + vh * 0.7, 2.3 * xFactor, 0.0, 0.0);
+            }
+
+            wps.sort((a, b) => a.y - b.y);
+            journeyWaypoints = wps;
+        };
+        scene3d.buildWaypoints = buildWaypoints;
+        buildWaypoints();
+
+        const evalJourneyAt = (sy, t) => {
+            const xScale = Math.min(1.05, camera.aspect / 1.7);
+            if (projectsRange && sy >= projectsRange.start && sy <= projectsRange.end) {
+                const p = (sy - projectsRange.start) / Math.max(1, projectsRange.end - projectsRange.start);
+                return {
+                    x: (1 - 2 * p) * 4.1 * xScale + Math.sin(t * 0.8) * 0.2,
+                    y: (p < 0.5 ? 1.85 : -1.85) * Math.cos(p * Math.PI * 2) * 0.7 + Math.sin(p * Math.PI * 3) * 0.9,
+                    z: Math.sin(p * Math.PI * 2) * 0.6,
+                };
+            }
+            if (processRange && sy >= processRange.start && sy <= processRange.end) {
+                const p = (sy - processRange.start) / Math.max(1, processRange.end - processRange.start);
+                const ang = p * Math.PI * 2;
+                return {
+                    x: Math.cos(ang) * 3.7 * xScale,
+                    y: Math.sin(ang) * 1.75,
+                    z: Math.sin(ang) * 1.1,
+                };
+            }
+            const wps = journeyWaypoints;
+            if (wps.length < 2) return figureEightAt(t);
+            let i = 0;
+            while (i < wps.length - 2 && sy > wps[i + 1].y) i++;
+            const p0 = wps[Math.max(0, i - 1)];
+            const p1 = wps[i];
+            const p2 = wps[Math.min(wps.length - 1, i + 1)];
+            const p3 = wps[Math.min(wps.length - 1, i + 2)];
+            const span = Math.max(1, p2.y - p1.y);
+            const u = Math.max(0, Math.min(1, (sy - p1.y) / span));
+            const u2 = u * u;
+            const u3 = u2 * u;
+            const cr = (a, b, c, d) => 0.5 * (
+                (2 * b) +
+                (-a + c) * u +
+                (2 * a - 5 * b + 4 * c - d) * u2 +
+                (-a + 3 * b - 3 * c + d) * u3
+            );
+            return {
+                x: cr(p0.x, p1.x, p2.x, p3.x) + Math.sin(t * 0.9) * 0.22,
+                y: cr(p0.vy, p1.vy, p2.vy, p3.vy) + Math.cos(t * 1.1) * 0.22,
+                z: cr(p0.z, p1.z, p2.z, p3.z),
+            };
+        };
+
+        let ripplePhase = 0;
         const updateDragon = (t, dt) => {
+            const sy = window.scrollY;
             const idleAim = figureEightAt(t);
             const flyMix = scene3d.writeFly;
+            const heroEnd = Math.max(200, heroEndY);
+            const scrollMix = Math.max(0, Math.min(1, (sy - 40) / Math.max(160, heroEnd * 0.5)));
+            const velNorm = Math.min(1, Math.abs(scene3d.velocity) / 45);
+            if (scene3d.dash > 0) scene3d.dash = Math.max(0, scene3d.dash - dt * 2.5);
+            ripplePhase += dt * (3.0 + velNorm * 5.0 + scene3d.dash * 4.0);
+
             if (flyMix > 0.01) {
                 const flyAim = dragonWriteAt(scene3d.write, idleAim);
                 dragon.target.set(
@@ -1765,11 +1882,19 @@
                     idleAim.y + (flyAim.y - idleAim.y) * flyMix,
                     idleAim.z + (flyAim.z - idleAim.z) * flyMix
                 );
+            } else if (scrollMix > 0.01) {
+                const jAim = evalJourneyAt(sy, t);
+                dragon.target.set(
+                    idleAim.x + (jAim.x - idleAim.x) * scrollMix,
+                    idleAim.y + (jAim.y - idleAim.y) * scrollMix,
+                    idleAim.z + (jAim.z - idleAim.z) * scrollMix
+                );
             } else {
                 dragon.target.set(idleAim.x, idleAim.y, idleAim.z);
             }
-            const rate = flyMix > 0.25 && scene3d.writeShort < 0.5 ? 16.0 : 4.5;
-            const chase = 1 - Math.exp(-dt * rate);
+
+            const baseRate = flyMix > 0.25 && scene3d.writeShort < 0.5 ? 16.0 : (4.8 + velNorm * 7.5 + scene3d.dash * 8.0);
+            const chase = 1 - Math.exp(-dt * baseRate);
             dragon.head.lerp(dragon.target, chase);
             const last = dragon.history[dragon.writeIdx];
             if (dragon.head.distanceToSquared(last) >= 0.0004) {
@@ -1779,15 +1904,20 @@
             } else {
                 last.copy(dragon.head);
             }
-            resampleDragonSpine(DRAGON_LEN);
+            const curLen = DRAGON_LEN * (1 + 0.4 * velNorm + 0.15 * scene3d.dash);
+            resampleDragonSpine(curLen);
         };
 
         const uniforms = {
             uTime: { value: 0 },
+            uRippleTime: { value: 0 },
             uStage: { value: 0 },
             uIntro: { value: 1 },
             uWrite: { value: 0 },
             uWriteFade: { value: 0 },
+            uJourneyMix: { value: 0 },
+            uManeFlare: { value: 0 },
+            uTextCol: { value: textColBounds },
             uTwist: { value: 0 },
             uSpin: { value: 0 },
             uOpacity: { value: 1 },
@@ -1810,9 +1940,6 @@
             depthWrite: false,
             blending: THREE.AdditiveBlending,
             vertexShader: /* glsl */`
-                attribute vec3 aGalaxy;
-                attribute vec3 aWave;
-                attribute vec3 aRing;
                 attribute vec3 aMono;
                 attribute vec4 aDragon;
                 attribute vec3 aLocal;
@@ -1829,10 +1956,14 @@
                 uniform vec3 uShock;
                 uniform float uShockT;
                 uniform float uTime;
+                uniform float uRippleTime;
                 uniform float uStage;
                 uniform float uIntro;
                 uniform float uWrite;
                 uniform float uWriteFade;
+                uniform float uJourneyMix;
+                uniform float uManeFlare;
+                uniform vec2 uTextCol;
                 uniform float uTwist;
                 uniform float uSpin;
                 uniform float uSize;
@@ -1877,7 +2008,6 @@
                     vec3 p1 = getSpine(i);
                     vec3 p2 = getSpine(i + 1 > 15 ? 15 : i + 1);
                     vec3 p3 = getSpine(i + 2 > 15 ? 15 : i + 2);
-                    // Centripetal Catmull-Rom knots (alpha = 0.5)
                     float t0 = 0.0;
                     float t1 = max(sqrt(length(p1 - p0)), 0.001);
                     float t2 = t1 + max(sqrt(length(p2 - p1)), 0.001);
@@ -1900,7 +2030,7 @@
 
                 vec3 dragonPos() {
                     float u = aDragon.x;
-                    float ang = aDragon.y + sin(u * 18.0 - uTime * 3.0) * 0.04;
+                    float ang = aDragon.y + sin(u * 18.0 - uRippleTime) * 0.04;
                     float rf = aDragon.z;
                     float part = aDragon.w;
 
@@ -1914,29 +2044,26 @@
                     float r = dragonRadius(u);
 
                     if (part < 0.5) {
-                        // Body tube with slight inward jitter and scale ridge modulation
                         float rMod = r * rf * (1.0 + 0.04 * cos(ang * 5.0));
                         return center + (B * sin(ang) + N * cos(ang)) * rMod;
                     }
                     if (part < 1.5) {
-                        // Dorsal sawtooth spikes along the back (+N)
                         float h = r * (0.95 + 0.34 * rf);
                         return center + N * h + B * aLocal.y + T * (0.04 * rf);
                     }
                     if (part < 2.5) {
-                        // Head pointing forward along -T (+mane gentle flutter)
-                        float maneSway = aLocal.x < -0.02 ? sin(uTime * 3.2 - aLocal.x * 7.0 + aRand * 4.0) * 0.035 * uLegAnim : 0.0;
-                        return center + (-T) * aLocal.x + B * (aLocal.y + maneSway) + N * aLocal.z;
+                        bool isMane = aLocal.x < -0.02;
+                        float flare = isMane ? uManeFlare * 0.22 : 0.0;
+                        float maneSway = isMane ? sin(uTime * 3.2 - aLocal.x * 7.0 + aRand * 4.0) * 0.035 * uLegAnim : 0.0;
+                        return center + (-T) * aLocal.x + B * (aLocal.y * (1.0 + flare) + maneSway) + N * (aLocal.z * (1.0 + flare));
                     }
                     if (part < 3.5) {
-                        // 4 limbs + splayed claws with slow paddling swing
                         float swim = sin(uTime * 2.5 + ang * 1.5 + u * 8.0) * uLegAnim;
                         float swingFwd = swim * 0.16 * rf;
                         float swingUp = cos(uTime * 2.5 + ang * 1.5 + u * 8.0) * 0.07 * rf * uLegAnim;
                         return center + (-T) * (aLocal.x + swingFwd) + B * aLocal.y + N * (aLocal.z + swingUp);
                     }
                     if (part < 4.5) {
-                        // 2 long trailing snout whiskers (1.4 units) with sinusoidal lag
                         vec3 rootPt = center + (-T) * aLocal.x + B * aLocal.y + N * aLocal.z;
                         float s = rf;
                         float side = ang;
@@ -1944,18 +2071,12 @@
                         float lagUp = cos(s * 4.0 - uTime * 2.9) * 0.12 * s * uLegAnim;
                         return rootPt + T * (s * 1.4) + B * (side * 0.38 * pow(s, 0.75) + lagLat) + N * (0.10 * sin(s * 3.14159) + lagUp);
                     }
-                    // Tail flame / fin fanning behind spine[15]
                     float flutter = sin(uTime * 4.2 - rf * 5.0 + aRand * 3.0) * 0.05 * rf * uLegAnim;
                     return center + T * aLocal.x + B * (aLocal.y + flutter) + N * aLocal.z;
                 }
 
-                // Per-particle eased weight for the step from stage k to k+1
-                float stepW(float k) {
-                    return smoothstep(0.0, 1.0, clamp((uStage - k) * 1.35 - aRand * 0.35, 0.0, 1.0));
-                }
-
                 void main() {
-                    // Stage 0: procedural Eastern serpent dragon (+ writing name targets during intro)
+                    // Stage 0: procedural Eastern serpent dragon (+ intro writing targets)
                     vec3 dp = dragonPos();
                     if (aNameU >= 0.0 && uWriteFade > 0.001) {
                         float rel = clamp((uWrite - aNameU) / 0.11, 0.0, 1.0);
@@ -1967,32 +2088,12 @@
                         dp = mix(dp, np, clamp(easeRel, 0.0, 1.2) * uWriteFade);
                     }
 
-                    // Sphere breathes (used at stage 4)
-                    vec3 sp = position * (1.0 + 0.05 * sin(uTime * 1.3 + aRand * 25.0));
-                    sp.xz = rot(sp.xz, uSpin);
-
-                    // Galaxy swirls, inner stars faster
-                    vec3 gp = aGalaxy;
-                    gp.xz = rot(gp.xz, uTime * 0.12 / (0.4 + length(aGalaxy.xz) * 0.25));
-
-                    // Wave field rolls
-                    vec3 wp = aWave;
-                    wp.y = sin(wp.x * 0.55 + uTime * 0.9) * 0.45 + cos(wp.z * 0.8 + uTime * 0.7) * 0.35;
-
-                    // Ring turns
-                    vec3 rp = aRing;
-                    rp.xy = rot(rp.xy, uTime * 0.15);
-
-                    // "BP" monogram breathes gently
+                    // Stage 1: Contact "BP" monogram
                     vec3 mp = aMono;
                     mp.z += sin(uTime * 1.4 + aRand * 20.0) * 0.06;
 
-                    vec3 p = dp;
-                    p = mix(p, gp, stepW(0.0));
-                    p = mix(p, wp, stepW(1.0));
-                    p = mix(p, rp, stepW(2.0));
-                    p = mix(p, sp, stepW(3.0));
-                    p = mix(p, mp, stepW(4.0));
+                    float monoW = smoothstep(0.0, 1.0, clamp(uStage * 1.35 - aRand * 0.35, 0.0, 1.0));
+                    vec3 p = mix(dp, mp, monoW);
 
                     p = mix(p, aScatter, uIntro * (0.6 + aRand * 0.4));
 
@@ -2001,7 +2102,7 @@
                     float near = smoothstep(1.9, 0.0, length(away.xy));
                     p += normalize(away + vec3(0.0001)) * near * uPush * 1.1;
 
-                    // Click shockwave: a ring that travels out from the click point
+                    // Click shockwave
                     float age = uTime - uShockT;
                     vec2 fromShock = p.xy - uShock.xy;
                     float dist = length(fromShock);
@@ -2010,19 +2111,27 @@
                     p.z += wave * 0.6;
                     vShock = wave;
 
-                    // Scroll velocity twists the cloud once past dragon stage
-                    p.xz = rot(p.xz, uTwist * (p.y * 0.15) * stepW(0.0));
+                    p.xz = rot(p.xz, uTwist * (p.y * 0.15) * monoW);
 
                     vec4 mv = modelViewMatrix * vec4(p, 1.0);
                     gl_Position = projectionMatrix * mv;
                     bool isEye = (abs(aDragon.w - 2.0) < 0.25) && (aDragon.z > 1.5) && (uStage < 0.5);
-                    float ptScale = isEye ? 1.3 : mix(1.0, 1.18, uLightMode);
+                    bool isManeFlare = (abs(aDragon.w - 2.0) < 0.25) && (aLocal.x < -0.02);
+                    float flareBoost = isManeFlare ? (1.0 + uManeFlare * 0.55) : 1.0;
+                    float ptScale = (isEye ? 1.3 : mix(1.0, 1.18, uLightMode)) * flareBoost;
                     gl_PointSize = min(uSize * ptScale * (0.55 + aRand * 0.9) * (9.0 / -mv.z), uSize * 5.0);
 
                     vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
+                    if (isManeFlare && uManeFlare > 0.01) vColor = mix(vColor, uC0, uManeFlare * 0.7);
                     vColor = mix(vColor, uC0, clamp(vShock * 1.6, 0.0, 1.0));
                     float baseA = 0.55 + 0.45 * (0.5 + 0.5 * sin(uTime * 1.5 + aRand * 40.0)) + vShock * 0.8;
-                    vAlpha = baseA * (isEye ? 1.5 : 1.0) * mix(1.0, 1.2, uLightMode);
+                    vAlpha = baseA * (isEye ? 1.5 : 1.0) * (isManeFlare ? 1.0 + uManeFlare * 0.45 : 1.0) * mix(1.0, 1.2, uLightMode);
+
+                    // Readability: dim particles over main text column during scroll journey
+                    float screenX = (gl_Position.x / max(gl_Position.w, 0.001)) * 0.5 + 0.5;
+                    float inTextCol = step(uTextCol.x, screenX) * step(screenX, uTextCol.y);
+                    float dimFactor = mix(1.0, 0.35, inTextCol * uJourneyMix * (1.0 - smoothstep(0.35, 0.85, uStage)));
+                    vAlpha *= dimFactor;
                 }
             `,
             fragmentShader: /* glsl */`
@@ -2201,6 +2310,7 @@
             }
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
+            buildWaypoints();
             if (reduceMotion) render(0);
         }
         window.addEventListener('resize', resize);
@@ -2220,25 +2330,27 @@
             const stage = scene3d.stage;
             if (!reduceMotion && dt > 0) updateDragon(t, dt);
             uniforms.uTime.value = t;
+            uniforms.uRippleTime.value = ripplePhase;
             uniforms.uStage.value = stage;
             uniforms.uIntro.value = scene3d.intro;
             uniforms.uWrite.value = scene3d.write;
             uniforms.uWriteFade.value = scene3d.writeFade;
+            uniforms.uManeFlare.value = scene3d.dash;
+            const sy = window.scrollY;
+            const heroEnd = Math.max(200, heroEndY);
+            uniforms.uJourneyMix.value = Math.max(0, Math.min(1, (sy - 40) / Math.max(160, heroEnd * 0.5)));
             const twistTarget = Math.max(-1.5, Math.min(1.5, scene3d.velocity * 0.04));
             uniforms.uTwist.value += (twistTarget - uniforms.uTwist.value) * 0.08;
             scene3d.velocity *= 0.92;
 
-            // Keep full dragon opacity in hero; dim only behind reading sections in later stages
-            const solo = Math.max(1 - stage, stage - 3, 0);
-            uniforms.uOpacity.value = 0.5 + 0.5 * Math.min(1, solo);
+            uniforms.uOpacity.value = 1;
 
             const aspect = camera.aspect;
-            const narrow = aspect < 1;
             const stageMix = Math.min(1, stage);
             const xFactor = Math.min(1, aspect / 1.6);
             group.position.x = scene3d.x * xFactor * stageMix;
-            group.position.y = scene3d.y * stageMix + (narrow ? 1.7 * Math.max(0, 1 - stage) + 3.2 * Math.max(0, stage - 3) : 0);
-            group.scale.setScalar((1 - stageMix) + stageMix * scene3d.scale * (narrow ? 0.8 : 1));
+            group.position.y = scene3d.y * stageMix;
+            group.scale.setScalar((1 - stageMix) + stageMix * scene3d.scale);
 
             spin += dt * 0.12;
             uniforms.uSpin.value = spin;
