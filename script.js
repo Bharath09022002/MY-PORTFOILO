@@ -1158,6 +1158,7 @@
         const mono = new Float32Array(COUNT * 3);
         const dragonAttr = new Float32Array(COUNT * 4);
         const localAttr = new Float32Array(COUNT * 3);
+        const normalAttr = new Float32Array(COUNT * 3);
         const namePos = new Float32Array(COUNT * 3);
         const nameU = new Float32Array(COUNT);
         const scatter = new Float32Array(COUNT * 3);
@@ -1245,12 +1246,111 @@
             order[k] = order[j];
             order[j] = tmp;
         }
-        const nBody = Math.round(COUNT * 0.62);
+        const nBody = Math.round(COUNT * 0.60);
         const nSpikes = Math.round(COUNT * 0.08);
-        const nHead = Math.round(COUNT * 0.14);
+        const nHead = Math.round(COUNT * 0.16);
         const nLegs = Math.round(COUNT * 0.08);
         const nWhiskers = Math.round(COUNT * 0.04);
         const nTail = Math.max(0, COUNT - nBody - nSpikes - nHead - nLegs - nWhiskers);
+
+        // Phase 19: SDF primitives & head anatomy sampler (skull, snout, nose, jaw, fangs, horns, frills, tongue)
+        const smin = (a, b, k) => {
+            const h = Math.max(k - Math.abs(a - b), 0) / k;
+            return Math.min(a, b) - h * h * k * 0.25;
+        };
+        const smax = (a, b, k) => -smin(-a, -b, k);
+        const sdEllipsoid = (px, py, pz, cx, cy, cz, rx, ry, rz) => {
+            const dx = (px - cx) / rx, dy = (py - cy) / ry, dz = (pz - cz) / rz;
+            const k0 = Math.hypot(dx, dy, dz);
+            const k1 = Math.hypot(dx / rx, dy / ry, dz / rz);
+            return k0 * (k0 - 1) / Math.max(1e-6, k1);
+        };
+        const sdCapsule = (px, py, pz, ax, ay, az, bx, by, bz, ra, rb) => {
+            const abx = bx - ax, aby = by - ay, abz = bz - az;
+            const apx = px - ax, apy = py - ay, apz = pz - az;
+            const abLen2 = abx * abx + aby * aby + abz * abz;
+            const h = Math.max(0, Math.min(1, (apx * abx + apy * aby + apz * abz) / Math.max(1e-6, abLen2)));
+            const dx = apx - abx * h, dy = apy - aby * h, dz = apz - abz * h;
+            return Math.hypot(dx, dy, dz) - (ra + (rb - ra) * h);
+        };
+        const headSDFDetail = (px, py, pz) => {
+            const ay = Math.abs(py);
+            // Cranium + cheekbones + long snout + nose bulb + nostrils + eye sockets
+            let d = sdEllipsoid(px, ay, pz, -0.04, 0, 0.07, 0.25, 0.21, 0.18);
+            const snout = sdCapsule(px, ay, pz, 0.04, 0, 0.05, 0.60, 0, 0.03, 0.165, 0.092);
+            d = smin(d, snout, 0.10);
+            const noseBulb = sdEllipsoid(px, ay, pz, 0.59, 0, 0.06, 0.105, 0.11, 0.088);
+            d = smin(d, noseBulb, 0.06);
+            const cheek = sdEllipsoid(px, ay, pz, 0.08, 0.165, 0.01, 0.13, 0.075, 0.075);
+            d = smin(d, cheek, 0.07);
+            const brow = sdCapsule(px, ay, pz, 0.08, 0.145, 0.175, 0.28, 0.125, 0.155, 0.045, 0.028);
+            d = smin(d, brow, 0.05);
+            // Ear/cheek flared frills
+            const frill = sdEllipsoid(px, ay, pz, -0.14, 0.24, 0.06, 0.16, 0.035, 0.11);
+            d = smin(d, frill, 0.045);
+            // Lower jaw hinged open ~18 deg + chin curve
+            const jaw = sdCapsule(px, ay, pz, 0.0, 0, -0.05, 0.49, 0, -0.22, 0.125, 0.062);
+            d = smin(d, jaw, 0.06);
+            // Carve eye sockets + 2 nostril dimples
+            const sock = Math.hypot(px - 0.175, ay - 0.148, pz - 0.132) - 0.055;
+            d = smax(d, -sock, 0.025);
+            const nostril = Math.hypot(px - 0.625, ay - 0.055, pz - 0.105) - 0.036;
+            d = smax(d, -nostril, 0.02);
+
+            // Antler horns (3 tapered segments + 1 side branch)
+            const h1 = sdCapsule(px, ay, pz, 0.02, 0.105, 0.18, -0.16, 0.17, 0.30, 0.048, 0.036);
+            const h2 = sdCapsule(px, ay, pz, -0.16, 0.17, 0.30, -0.34, 0.21, 0.40, 0.036, 0.026);
+            const h3 = sdCapsule(px, ay, pz, -0.34, 0.21, 0.40, -0.50, 0.24, 0.50, 0.026, 0.012);
+            const tine = sdCapsule(px, ay, pz, -0.17, 0.17, 0.30, -0.08, 0.245, 0.46, 0.028, 0.011);
+            const horns = smin(smin(smin(h1, h2, 0.02), h3, 0.015), tine, 0.02);
+
+            // 4 Fangs + Tongue
+            const fangU = sdCapsule(px, ay, pz, 0.44, 0.065, -0.01, 0.43, 0.062, -0.095, 0.022, 0.004);
+            const fangL = sdCapsule(px, ay, pz, 0.38, 0.052, -0.17, 0.39, 0.050, -0.085, 0.019, 0.004);
+            const tongue = sdCapsule(px, 0, pz, 0.14, 0, -0.075, 0.40, 0, -0.145, 0.036, 0.016);
+            const accentMin = Math.min(horns, tongue);
+            const ivoryMin = Math.min(fangU, fangL);
+            const allD = smin(d, Math.min(accentMin, ivoryMin), 0.015);
+            return { d: allD, isAccent: accentMin < d && accentMin < ivoryMin };
+        };
+        const headSDF = (px, py, pz) => headSDFDetail(px, py, pz).d;
+        const headGrad = (px, py, pz) => {
+            const e = 0.004;
+            const gx = headSDF(px + e, py, pz) - headSDF(px - e, py, pz);
+            const gy = headSDF(px, py + e, pz) - headSDF(px, py - e, pz);
+            const gz = headSDF(px, py, pz + e) - headSDF(px, py, pz - e);
+            const l = Math.hypot(gx, gy, gz) || 1;
+            return [gx / l, gy / l, gz / l];
+        };
+
+        const headSdfPts = [];
+        const nSdfTarget = Math.floor(nHead * 0.68);
+        const regions = [
+            [-0.28, 0.68, -0.32, 0.32, -0.26, 0.28], // skull / snout / jaw / frills
+            [-0.54, 0.08, -0.28, 0.28, 0.14, 0.54],  // antler horns
+        ];
+        for (let tries = 0; tries < nSdfTarget * 10 && headSdfPts.length < nSdfTarget; tries++) {
+            const reg = tries % 3 === 0 ? regions[1] : regions[0];
+            let px = reg[0] + rng() * (reg[1] - reg[0]);
+            let py = reg[2] + rng() * (reg[3] - reg[2]);
+            let pz = reg[4] + rng() * (reg[5] - reg[4]);
+            for (let step = 0; step < 2; step++) {
+                const dist = headSDF(px, py, pz);
+                const g = headGrad(px, py, pz);
+                px -= dist * g[0];
+                py -= dist * g[1];
+                pz -= dist * g[2];
+            }
+            const info = headSDFDetail(px, py, pz);
+            if (Math.abs(info.d) < 0.008) {
+                const n = headGrad(px, py, pz);
+                headSdfPts.push({ x: px, y: py, z: pz, nx: n[0], ny: n[1], nz: n[2], tone: info.isAccent ? 0 : 1 });
+            }
+        }
+        const nEyePts = Math.floor(nHead * 0.09);
+        const nHairPts = Math.max(0, nHead - headSdfPts.length - nEyePts);
+        const nManeStrands = 24;
+        const nBeardStrands = 8;
 
         const cSpikes = nBody + nSpikes;
         const cHead = cSpikes + nHead;
@@ -1300,61 +1400,69 @@
                 tones[idx] = 0;
             } else if (slot < cHead) {
                 const sub = slot - cSpikes;
-                const ht = sub / Math.max(1, nHead - 1);
-                let fx = 0, ry = 0, uz = 0, rf = 0.5, tone = 1;
-                if (ht < 0.36) {
-                    // Snout ellipsoid pointing along -T
-                    const a = Math.random() * Math.PI * 2;
-                    const p = Math.random();
-                    const taper = 1 - p * 0.55;
-                    fx = -0.02 + p * 0.58;
-                    ry = Math.cos(a) * 0.21 * taper;
-                    uz = 0.03 + Math.sin(a) * 0.13 * taper;
-                    if (Math.sin(a) < 0) uz *= 0.4;
-                    tone = p > 0.82 ? 0 : 1;
-                } else if (ht < 0.54) {
-                    // Lower jaw slightly ajar
-                    const a = Math.random() * Math.PI * 2;
-                    const p = Math.random();
-                    const taper = 1 - p * 0.55;
-                    fx = 0.02 + p * 0.44;
-                    ry = Math.cos(a) * 0.15 * taper;
-                    uz = -0.06 - fx * 0.28 + Math.sin(a) * 0.06 * taper;
-                    tone = p > 0.78 && Math.abs(ry) > 0.07 ? 0 : 1;
-                } else if (ht < 0.72) {
-                    // Two swept-back curved horns
-                    const side = sub % 2 === 0 ? 1 : -1;
-                    const s = Math.random();
-                    const j = 0.03 * (1 - 0.7 * s);
-                    fx = 0.06 - s * 0.54 + (Math.random() - 0.5) * j;
-                    ry = side * (0.13 + s * 0.14) + (Math.random() - 0.5) * j;
-                    uz = 0.18 + s * 0.28 + Math.sin(s * Math.PI) * 0.12 + (Math.random() - 0.5) * j;
-                    tone = 0;
-                } else if (ht < 0.82) {
-                    // Two bright glowing eye clusters
-                    const side = sub % 2 === 0 ? 1 : -1;
-                    fx = 0.19 + (Math.random() - 0.5) * 0.05;
-                    ry = side * 0.16 + (Math.random() - 0.5) * 0.04;
-                    uz = 0.15 + (Math.random() - 0.5) * 0.04;
+                let fx = 0, ry = 0, uz = 0, nx = 0, ny = 0, nz = 1, rf = -1, uHead = 0, angH = 0, tone = 1;
+                if (sub < headSdfPts.length) {
+                    const pt = headSdfPts[sub];
+                    fx = pt.x; ry = pt.y; uz = pt.z;
+                    nx = pt.nx; ny = pt.ny; nz = pt.nz;
+                    rf = -1.0;
+                    tone = pt.tone;
+                } else if (sub < headSdfPts.length + nEyePts) {
+                    // Glowing eye spheres set inside carved eye sockets
+                    const eSub = sub - headSdfPts.length;
+                    const side = eSub % 2 === 0 ? 1 : -1;
+                    const th = rng() * Math.PI * 2;
+                    const ph = Math.acos(2 * rng() - 1);
+                    const ex = Math.sin(ph) * Math.cos(th);
+                    const ey = Math.sin(ph) * Math.sin(th);
+                    const ez = Math.cos(ph);
+                    fx = 0.175 + ex * 0.036;
+                    ry = side * 0.148 + ey * 0.036;
+                    uz = 0.132 + ez * 0.036;
+                    nx = ex; ny = ey; nz = ez;
                     rf = 2.0;
                     tone = 0;
                 } else {
-                    // Crown & cheek spiky mane
-                    const a = Math.random() * Math.PI * 2;
-                    const s = Math.random();
-                    const rBase = 0.20 + s * 0.26;
-                    fx = -0.02 - s * 0.34;
-                    ry = Math.cos(a) * rBase;
-                    uz = 0.05 + Math.sin(a) * rBase * 0.85;
-                    tone = s > 0.55 ? 0 : 2;
+                    // 24 mane strands along u = 0..0.12 + 8 tapered beard strands under jaw
+                    const hSub = sub - headSdfPts.length - nEyePts;
+                    const isBeard = hSub % 4 === 0;
+                    const s = rng();
+                    if (isBeard) {
+                        const strandIdx = hSub % nBeardStrands;
+                        const sideAngle = ((strandIdx / (nBeardStrands - 1)) - 0.5) * 1.1;
+                        fx = 0.34 - s * 0.32;
+                        ry = Math.sin(sideAngle) * (0.04 + s * 0.08);
+                        uz = -0.18 - s * 0.24 - (1 - s) * 0.02;
+                        uHead = 0.0;
+                        angH = strandIdx;
+                        rf = s;
+                        nx = -0.3; ny = Math.sin(sideAngle); nz = -0.8;
+                        tone = s > 0.45 ? 0 : 2;
+                    } else {
+                        const strandIdx = hSub % nManeStrands;
+                        const ca = ((strandIdx / nManeStrands) - 0.5) * Math.PI * 1.4;
+                        const uOff = (strandIdx % 4) * 0.035; // 0..0.105 along neck
+                        const rSweep = 0.18 + s * 0.30;
+                        uHead = uOff;
+                        fx = -0.02 - s * 0.38;
+                        ry = Math.sin(ca) * rSweep;
+                        uz = 0.06 + Math.cos(ca) * rSweep * 0.85;
+                        angH = ca;
+                        rf = s;
+                        nx = -0.5; ny = Math.sin(ca) * 0.7; nz = Math.cos(ca) * 0.7;
+                        tone = s > 0.5 ? 0 : 2;
+                    }
                 }
-                dragonAttr[i4] = 0;
-                dragonAttr[i4 + 1] = 0;
+                dragonAttr[i4] = uHead;
+                dragonAttr[i4 + 1] = angH;
                 dragonAttr[i4 + 2] = rf;
                 dragonAttr[i4 + 3] = 2;
                 localAttr[i3] = fx;
                 localAttr[i3 + 1] = ry;
                 localAttr[i3 + 2] = uz;
+                normalAttr[i3] = nx;
+                normalAttr[i3 + 1] = ny;
+                normalAttr[i3 + 2] = nz;
                 tones[idx] = tone;
             } else if (slot < cLegs) {
                 const sub = slot - cHead;
@@ -1581,6 +1689,7 @@
         geometry.setAttribute('aMono', monoAttr);
         geometry.setAttribute('aDragon', new THREE.BufferAttribute(dragonAttr, 4));
         geometry.setAttribute('aLocal', new THREE.BufferAttribute(localAttr, 3));
+        geometry.setAttribute('aNormal', new THREE.BufferAttribute(normalAttr, 3));
         const namePosAttr = new THREE.BufferAttribute(namePos, 3);
         const nameUAttr = new THREE.BufferAttribute(nameU, 1);
         geometry.setAttribute('aName', namePosAttr);
@@ -2065,6 +2174,7 @@
                 attribute vec3 aMono;
                 attribute vec4 aDragon;
                 attribute vec3 aLocal;
+                attribute vec3 aNormal;
                 attribute vec3 aName;
                 attribute float aNameU;
                 attribute vec3 aScatter;
@@ -2224,11 +2334,11 @@
                         return center + N * h + B * aLocal.y + T * (0.04 * rf);
                     }
                     if (part < 2.5) {
-                        outNormal = normalize(-T * 0.4 + N * 0.6 + B * sign(aLocal.y) * 0.4);
-                        bool isMane = aLocal.x < -0.02;
-                        float flare = isMane ? uManeFlare * 0.22 : 0.0;
-                        float maneSway = isMane ? sin(uTime * 3.2 - aLocal.x * 7.0 + aRand * 4.0) * 0.035 * uLegAnim : 0.0;
-                        return center + (-T) * aLocal.x + B * (aLocal.y * (1.0 + flare) + maneSway) + N * (aLocal.z * (1.0 + flare));
+                        outNormal = normalize((-T) * aNormal.x + B * aNormal.y + N * aNormal.z);
+                        bool isHair = rf >= 0.0 && rf <= 1.2;
+                        float flare = isHair ? uManeFlare * 0.24 : 0.0;
+                        float sway = isHair ? sin(uTime * 3.4 - rf * 4.5 + ang) * 0.06 * rf * uLegAnim * (1.0 + uManeFlare * 0.9) : 0.0;
+                        return center + (-T) * aLocal.x + B * (aLocal.y * (1.0 + flare) + sway) + N * (aLocal.z * (1.0 + flare));
                     }
                     if (part < 3.5) {
                         outNormal = normalize(B * sign(aLocal.y) * 0.7 + N * 0.5);
@@ -2294,9 +2404,9 @@
                     vec4 mv = modelViewMatrix * vec4(p, 1.0);
                     gl_Position = projectionMatrix * mv;
                     bool isEye = (abs(aDragon.w - 2.0) < 0.25) && (aDragon.z > 1.5) && (uStage < 0.5);
-                    bool isManeFlare = (abs(aDragon.w - 2.0) < 0.25) && (aLocal.x < -0.02);
+                    bool isManeFlare = (abs(aDragon.w - 2.0) < 0.25) && (aDragon.z >= 0.0 && aDragon.z <= 1.2);
                     float flareBoost = isManeFlare ? (1.0 + uManeFlare * 0.55) : 1.0;
-                    float ptScale = (isEye ? 1.3 : mix(1.0, 1.18, uLightMode)) * flareBoost;
+                    float ptScale = (isEye ? 1.4 : mix(1.0, 1.18, uLightMode)) * flareBoost;
                     gl_PointSize = min(uSize * ptScale * (0.55 + aRand * 0.9) * (9.0 / -mv.z), uSize * 5.0);
 
                     vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
@@ -2304,7 +2414,7 @@
                     if (monoW < 0.99) {
                         vec3 viewDir = normalize(cameraPosition - p);
                         vec3 keyLight = normalize(vec3(-0.6, 0.75, 0.55));
-                        float lit = 0.35 + 0.65 * max(dot(dNorm, keyLight), 0.0);
+                        float lit = isEye ? 1.35 : (0.35 + 0.65 * max(dot(dNorm, keyLight), 0.0));
                         float rim = pow(1.0 - clamp(abs(dot(dNorm, viewDir)), 0.0, 1.0), 2.2) * 0.6;
                         vec3 shadeCol = vColor;
                         if (aDragon.w < 0.5) {
@@ -2319,7 +2429,7 @@
                             vec3 bodyBase = mix(uC1, uC2, 0.24) * scaleBr;
                             shadeCol = mix(bodyBase, bellyCol, bellyArc);
                         }
-                        shadeCol = shadeCol * lit + uC0 * rim;
+                        shadeCol = isEye ? uC0 * 1.25 : (shadeCol * lit + uC0 * rim);
                         vColor = mix(shadeCol, vColor, monoW);
                         if (dot(dNorm, viewDir) < 0.0 && !isEye) {
                             backFade = mix(0.55, 1.0, monoW);
@@ -2327,8 +2437,8 @@
                     }
                     if (isManeFlare && uManeFlare > 0.01) vColor = mix(vColor, uC0, uManeFlare * 0.7);
                     vColor = mix(vColor, uC0, clamp(vShock * 1.6, 0.0, 1.0));
-                    float baseA = 0.55 + 0.45 * (0.5 + 0.5 * sin(uTime * 1.5 + aRand * 40.0)) + vShock * 0.8;
-                    vAlpha = baseA * backFade * (isEye ? 1.5 : 1.0) * (isManeFlare ? 1.0 + uManeFlare * 0.45 : 1.0) * mix(1.0, 1.2, uLightMode);
+                    float baseA = isEye ? 1.0 : (0.55 + 0.45 * (0.5 + 0.5 * sin(uTime * 1.5 + aRand * 40.0)) + vShock * 0.8);
+                    vAlpha = baseA * backFade * (isManeFlare ? 1.0 + uManeFlare * 0.45 : 1.0) * mix(1.0, 1.2, uLightMode);
 
                     // Readability: dim particles over main text column during scroll journey
                     float screenX = (gl_Position.x / max(gl_Position.w, 0.001)) * 0.5 + 0.5;
