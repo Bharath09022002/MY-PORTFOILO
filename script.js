@@ -1094,11 +1094,14 @@
         const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
         if (lowEnd) root.classList.add('perf-low');
         const COUNT = small ? (lowEnd ? 1800 : 4500) : (lowEnd ? 2800 : 9000);
+        const strands = small || root.classList.contains('perf-low') ? 9 : 14;
+        const perStrand = Math.ceil(COUNT / strands);
         const sphere = new Float32Array(COUNT * 3);
         const galaxy = new Float32Array(COUNT * 3);
         const wave = new Float32Array(COUNT * 3);
         const ring = new Float32Array(COUNT * 3);
         const mono = new Float32Array(COUNT * 3);
+        const thread = new Float32Array(COUNT * 3);
         const scatter = new Float32Array(COUNT * 3);
         const rand = new Float32Array(COUNT);
         const tones = new Float32Array(COUNT);
@@ -1200,6 +1203,13 @@
             mono[i3 + 1] = sphere[i3 + 1];
             mono[i3 + 2] = sphere[i3 + 2];
 
+            // Thread knot: S continuous braided strands along a (2,3) torus knot
+            const sIdx = i % strands;
+            const jIdx = Math.floor(i / strands);
+            thread[i3] = sIdx;
+            thread[i3 + 1] = (jIdx / perStrand + (Math.random() - 0.5) * (0.25 / perStrand) + 1) % 1;
+            thread[i3 + 2] = Math.random() - 0.5;
+
             rand[i] = Math.random();
             const p = Math.random();
             tones[i] = p < 0.22 ? 0 : p < 0.8 ? 1 : 2;
@@ -1213,6 +1223,7 @@
         geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 3));
         const monoAttr = new THREE.BufferAttribute(mono, 3);
         geometry.setAttribute('aMono', monoAttr);
+        geometry.setAttribute('aThread', new THREE.BufferAttribute(thread, 3));
         geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
         geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
         geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
@@ -1232,6 +1243,7 @@
             uIntro: { value: 1 },
             uTwist: { value: 0 },
             uSpin: { value: 0 },
+            uStrands: { value: strands },
             uOpacity: { value: 1 },
             uSize: { value: (small ? 3.4 : 3.0) * dpr },
             uC0: { value: new THREE.Color() },
@@ -1253,6 +1265,7 @@
                 attribute vec3 aWave;
                 attribute vec3 aRing;
                 attribute vec3 aMono;
+                attribute vec3 aThread;
                 attribute vec3 aScatter;
                 attribute float aRand;
                 attribute float aTone;
@@ -1268,6 +1281,7 @@
                 uniform float uIntro;
                 uniform float uTwist;
                 uniform float uSpin;
+                uniform float uStrands;
                 uniform float uSize;
                 varying vec3 vColor;
                 varying float vAlpha;
@@ -1284,8 +1298,46 @@
                     return smoothstep(0.0, 1.0, clamp((uStage - k) * 1.35 - aRand * 0.35, 0.0, 1.0));
                 }
 
+                vec3 knotCurve(float s) {
+                    float R = 1.55;
+                    float r = 0.6;
+                    float rr = R + r * cos(3.0 * s);
+                    return vec3(rr * cos(2.0 * s), rr * sin(2.0 * s), r * sin(3.0 * s));
+                }
+
+                float threadFlowU(vec3 t) {
+                    float speedVar = fract(sin(t.x * 12.9898) * 43758.5453) * 0.45;
+                    return fract(t.y + uTime * 0.035 * (0.8 + speedVar));
+                }
+
+                vec3 threadPos(vec3 t) {
+                    float u = threadFlowU(t);
+                    float s = 6.2831853 * u;
+                    float eps = 0.004;
+                    vec3 c0 = knotCurve(s);
+                    vec3 T = normalize(knotCurve(s + eps) - knotCurve(s - eps));
+                    vec3 up = abs(T.z) < 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+                    vec3 N = normalize(cross(T, up));
+                    vec3 B = cross(T, N);
+                    float phi = 6.2831853 * (t.x / max(uStrands, 1.0)) + s * 9.0 + uTime * 0.4;
+                    float braidR = 0.32 * (1.0 + 0.15 * sin(uTime * 0.8 + t.x)) + t.z * 0.04;
+                    vec3 off = braidR * (N * cos(phi) + B * sin(phi));
+
+                    c0.yz = rot(c0.yz, 0.35);
+                    c0.xz = rot(c0.xz, uSpin);
+                    off.yz = rot(off.yz, 0.35);
+                    off.xz = rot(off.xz, uSpin);
+
+                    vec3 base = c0 + off;
+                    float near = uStage < 0.5 ? smoothstep(1.9, 0.0, length(base.xy - uMouse.xy)) * uPush : 0.0;
+                    return c0 + off * (1.0 + near * 1.8);
+                }
+
                 void main() {
-                    // Sphere breathes
+                    // Stage 0: flowing braided thread knot
+                    vec3 tp = threadPos(aThread);
+
+                    // Sphere breathes (used at stage 4)
                     vec3 sp = position * (1.0 + 0.05 * sin(uTime * 1.3 + aRand * 25.0));
                     sp.xz = rot(sp.xz, uSpin);
 
@@ -1305,7 +1357,7 @@
                     vec3 mp = aMono;
                     mp.z += sin(uTime * 1.4 + aRand * 20.0) * 0.06;
 
-                    vec3 p = sp;
+                    vec3 p = tp;
                     p = mix(p, gp, stepW(0.0));
                     p = mix(p, wp, stepW(1.0));
                     p = mix(p, rp, stepW(2.0));
@@ -1314,10 +1366,12 @@
 
                     p = mix(p, aScatter, uIntro * (0.6 + aRand * 0.4));
 
-                    // Cursor pushes particles away
-                    vec3 away = p - uMouse;
-                    float near = smoothstep(1.9, 0.0, length(away.xy));
-                    p += normalize(away + vec3(0.0001)) * near * uPush * 1.1;
+                    // Cursor pushes particles away in later stages (stage 0 loosens threads inside threadPos)
+                    if (uStage >= 0.5) {
+                        vec3 away = p - uMouse;
+                        float near = smoothstep(1.9, 0.0, length(away.xy));
+                        p += normalize(away + vec3(0.0001)) * near * uPush * 1.1;
+                    }
 
                     // Click shockwave: a ring that travels out from the click point
                     float age = uTime - uShockT;
@@ -1338,6 +1392,8 @@
                     vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
                     vColor = mix(vColor, uC0, clamp(vShock * 1.6, 0.0, 1.0));
                     vAlpha = 0.45 + 0.55 * sin(uTime * 1.5 + aRand * 40.0) * 0.5 + 0.25 + vShock * 0.8;
+                    float comet = 0.35 + 0.65 * fract(threadFlowU(aThread) * 6.0);
+                    vAlpha *= mix(1.0, comet, 1.0 - stepW(0.0));
                 }
             `,
             fragmentShader: /* glsl */`
@@ -1376,25 +1432,31 @@
                 pmrem.dispose();
                 await yieldFrame();
 
-                const knotGeo = new THREE.TorusKnotGeometry(1.05, 0.26, 128, 20, 2, 3);
+                const knotGeo = new THREE.TorusKnotGeometry(1.38, 0.14, 128, 20, 2, 3);
                 knotMat = new THREE.MeshPhysicalMaterial({
-                    color: 0xffffff,
-                    transmission: 1,
-                    roughness: 0.15,
-                    metalness: 0,
-                    thickness: 1.4,
+                    color: new THREE.Color(themePalette().accent),
+                    emissive: new THREE.Color(themePalette().accent),
+                    emissiveIntensity: 0.08,
+                    transparent: true,
+                    opacity: 0.28,
+                    transmission: 0.85,
+                    roughness: 0.14,
+                    metalness: 0.05,
+                    thickness: 1.2,
                     ior: 1.45,
-                    iridescence: 0.9,
+                    iridescence: 1.0,
                     iridescenceIOR: 1.3,
                     attenuationColor: new THREE.Color(themePalette().accent),
-                    attenuationDistance: 1.6,
-                    clearcoat: 0.85,
-                    clearcoatRoughness: 0.1,
-                    envMapIntensity: 1.35,
+                    attenuationDistance: 2.2,
+                    clearcoat: 1.0,
+                    clearcoatRoughness: 0.08,
+                    envMapIntensity: 1.5,
+                    depthWrite: false,
                 });
                 knotMesh = new THREE.Mesh(knotGeo, knotMat);
+                knotMesh.rotation.order = 'YXZ';
                 knotMesh.renderOrder = 1;
-                scene.add(knotMesh);
+                group.add(knotMesh);
             } catch (err) { /* RoomEnvironment optional; particle scene still runs */ }
             await yieldFrame();
 
@@ -1475,7 +1537,11 @@
             uniforms.uC0.value.set(t.accent);
             uniforms.uC1.value.set(t.p1);
             uniforms.uC2.value.set(t.p2);
-            if (knotMat) knotMat.attenuationColor.set(t.accent);
+            if (knotMat) {
+                knotMat.color.set(t.accent);
+                knotMat.emissive.set(t.accent);
+                knotMat.attenuationColor.set(t.accent);
+            }
             const light = t.mode === 'light';
             if (bloomPass) bloomPass.enabled = !light;
             material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
@@ -1541,7 +1607,6 @@
         window.addEventListener('resize', resize);
 
         let spin = 0;
-        let knotSpin = 0;
         let lastT = 0;
         function render(time) {
             const t = time * 0.001;
@@ -1583,12 +1648,9 @@
                 const showKnot = !(window.innerWidth < 768 || root.classList.contains('perf-low') || hideKnot || reduceMotion) && knotAmount > 0.005;
                 knotMesh.visible = showKnot;
                 if (showKnot) {
-                    knotSpin += dt * 0.22;
-                    knotMesh.position.set(2.45 * xFactor, 0.25, 0.4);
+                    knotMesh.position.set(0, 0, 0);
                     knotMesh.scale.setScalar(knotAmount);
-                    knotMesh.rotation.x = 0.25 + pointer.y * 0.35 + (1 - scene3d.knot) * 1.4;
-                    knotMesh.rotation.y = knotSpin + pointer.x * 0.55 + (1 - scene3d.knot) * Math.PI * 2.5;
-                    knotMesh.rotation.z = pointer.x * -0.15;
+                    knotMesh.rotation.set(-0.35 + (1 - scene3d.knot) * 1.4, spin + (1 - scene3d.knot) * Math.PI * 2.5, 0);
                 }
             }
 
