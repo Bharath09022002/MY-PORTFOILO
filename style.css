@@ -160,6 +160,69 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
     padding: 7rem 0 clamp(2.5rem, 6vh, 4rem);
 }
 .hero-inner { will-change: transform, opacity; }
+
+/* Hero backdrop: aurora glow, dot grid, perspective floor. Fixed behind the particle canvas, faded out on scroll. */
+.hero-bg {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+    will-change: opacity, transform;
+}
+.hero-aurora {
+    position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.55;
+    will-change: transform;
+}
+.hero-aurora.a1 {
+    width: 55vw; height: 55vw; right: -10vw; top: -18vw;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent), transparent 65%);
+    animation: aurora-a 22s ease-in-out infinite alternate;
+}
+.hero-aurora.a2 {
+    width: 45vw; height: 45vw; left: -14vw; top: 20vh;
+    background: radial-gradient(circle, color-mix(in srgb, var(--surface-2) 80%, transparent), transparent 65%);
+    animation: aurora-b 28s ease-in-out infinite alternate;
+}
+.hero-aurora.a3 {
+    width: 32vw; height: 32vw; left: 38vw; bottom: -8vw; opacity: 0.35;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 40%, var(--text) 10%), transparent 65%);
+    animation: aurora-c 18s ease-in-out infinite alternate;
+}
+@keyframes aurora-a { to { transform: translate3d(-8vw, 10vh, 0) scale(1.15); } }
+@keyframes aurora-b { to { transform: translate3d(10vw, -6vh, 0) scale(0.9); } }
+@keyframes aurora-c { to { transform: translate3d(-12vw, -8vh, 0) scale(1.25); } }
+.hero-dots {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(color-mix(in srgb, var(--text) 30%, transparent) 1px, transparent 1.4px);
+    background-size: 28px 28px;
+    -webkit-mask-image: radial-gradient(70% 60% at 65% 40%, #000 0%, transparent 75%);
+    mask-image: radial-gradient(70% 60% at 65% 40%, #000 0%, transparent 75%);
+    opacity: 0.6;
+}
+.hero-floor {
+    position: absolute; left: -50%; right: -50%; bottom: 0; height: 90vh;
+    background-image:
+        linear-gradient(color-mix(in srgb, var(--accent) 35%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, transparent) 1px, transparent 1px);
+    background-size: 64px 64px;
+    transform: perspective(700px) rotateX(68deg); transform-origin: 50% 100%;
+    -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+    mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+    opacity: 0.6;
+    animation: floor-run 6s linear infinite;
+}
+@keyframes floor-run { to { background-position: 0 64px, 0 0; } }
+:root[style*="color-scheme: light"] .hero-aurora { opacity: 0.4; mix-blend-mode: multiply; }
+:root[style*="color-scheme: light"] .hero-floor { opacity: 0.5; }
+.perf-low .hero-aurora { filter: blur(50px); animation: none; }
+.perf-low .hero-floor { animation: none; }
+@media (max-width: 767px) {
+    .hero-aurora { filter: blur(50px); }
+    .hero-floor { height: 60vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .hero-aurora, .hero-floor { animation: none; }
+}
+.reduce-motion .hero-aurora, .reduce-motion .hero-floor { animation: none; }
+/* No scroll choreography: let the backdrop scroll away with the hero instead of staying fixed */
+.reduce-motion .hero-bg, html:not(.js) .hero-bg { position: absolute; height: 100vh; height: 100svh; }
 .hero-status {
     display: inline-flex; align-items: center; gap: 0.6rem; margin-bottom: 1.25rem;
     color: var(--muted); font-weight: 500;
@@ -467,7 +530,13 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
     position: absolute; inset: 0; margin: auto; max-height: 100%;
     display: flex; flex-direction: column; justify-content: center;
     padding: clamp(1.75rem, 3vw, 2.5rem); background: var(--surface);
-    transform-origin: 50% 50%; will-change: transform, opacity, filter;
+    box-shadow: 0 30px 60px -30px color-mix(in srgb, var(--shadow) 45%, transparent);
+    transform-origin: 50% 50%; will-change: transform, opacity;
+}
+/* Depth dimming: fade back cards toward the page colour (a brightness filter turned them black on light themes) */
+#process.is-deck .step::before {
+    content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: var(--bg); opacity: var(--dim, 0); border-radius: inherit;
 }
 
 /* ---------- Contact ---------- */
@@ -576,6 +645,28 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
 .reduce-motion .projects-count { display: none; }
 .reduce-motion .projects-track { flex-direction: column; width: 100%; }
 .reduce-motion .project, .reduce-motion .project:last-child { width: 100%; max-width: 900px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .projects-viewport, .projects-track, .project, .project-card,
+    .skill-sphere, #process.is-deck .steps {
+        perspective: none !important;
+        transform-style: flat !important;
+    }
+    .project, .project-card, #process.is-deck .step {
+        transform: none !important;
+        opacity: 1 !important;
+        filter: none !important;
+    }
+    .skill-sphere-wrap, .process-count { display: none !important; }
+    .skills.is-sphere .skill-columns {
+        position: static; width: auto; height: auto; margin: 0;
+        overflow: visible; clip: auto; white-space: normal;
+    }
+    #process.is-deck { min-height: 0; display: block; padding: var(--section-space) 0; }
+    #process.is-deck .steps { display: grid; min-height: 0; }
+    #process.is-deck .step { position: static; }
+    [data-section] { clip-path: none !important; }
+}
 
 /* =========================================================
    Set pieces: loader, cursor, hero chars, interlude, footer

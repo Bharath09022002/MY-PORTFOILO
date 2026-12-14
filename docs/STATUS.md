@@ -12,7 +12,7 @@ Current phase: 7
 | 4 | Skills 3D tag sphere | DONE | d4a7807 | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0, desktop 16 tags & mobile fallback verified; `script.js:2373-2379` `initSkillsSphere` reading `.skill-list li`, `style.css:322-324` `preserve-3d`, `index.html:449` `#skillSphereWrap` `aria-hidden="true"` |
 | 5 | Process pinned 3D card deck | DONE | 532e5e9 | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0, desktop deck `02 / 04` & mobile plain grid verified; `script.js:872-875` `trigger: '#process'` `pin: true`, `script.js:555,851-853,920` `reduceMotion` & `matchMedia` guard |
 | 6 | Particles form "BP" monogram + cursor repel | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at `#contact` with pointer move; `script.js:1076-1162` `mono` buffer, `script.js:943-946` stage 5 tween `trigger: '#contact'`, `script.js:1222,1273-1275,1538-1549` `uMouse` repel |
-| 7 | Perf + accessibility hardening | TODO |  |  |
+| 7 | Perf + accessibility hardening | IN_PROGRESS |  | Code committed as WIP (FPS governor, visibilitychange pause, reduced-motion CSS, sw bp-v2). Lighthouse gate NOT run. |
 
 States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED
 
@@ -25,6 +25,7 @@ States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED
 ## Blockers
 
 ## Plan changes
+- 2026-12-14 (Claude): process deck back-card dimming switched from `filter: brightness()` to a `--dim` overlay (`#process.is-deck .step::before`) — cards rendered black. Counter index now `round(progress*(n-1))`. Added hero backdrop `#heroBg` (aurora, dot grid, perspective floor) in index.html/style.css/script.js — outside original plan, requested by user.
 
 ## Env / run notes
 - Dev server: `npm run dev` -> http://localhost:5517

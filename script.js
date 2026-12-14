@@ -602,6 +602,12 @@
             }, 'split+=0.2')
             .set(loader, { display: 'none' });
 
+        // 1b. Hero backdrop (aurora, dots, floor) drifts up and fades as the hero leaves
+        gsap.to('#heroBg', {
+            opacity: 0, yPercent: -12, ease: 'none',
+            scrollTrigger: { trigger: '#home', start: 'top top', end: 'bottom top', scrub: true },
+        });
+
         // 2. Leaving the hero: the name breaks apart into 3D letters
         gsap.timeline({ scrollTrigger: { trigger: '#home', start: 'top top', end: 'bottom top', scrub: 1 } })
             .fromTo(heroChars, { x: 0, y: 0, z: 0, rotationY: 0, rotationZ: 0, opacity: 1 }, {
@@ -861,7 +867,7 @@
                         rotateX: i === 0 ? 0 : 25,
                         scale: 1,
                         opacity: i === 0 ? 1 : 0,
-                        filter: 'brightness(1)',
+                        '--dim': 0,
                     });
                     step.style.setProperty('--fill', i === 0 ? '1' : '0');
                     step.classList.toggle('is-done', i === 0);
@@ -877,7 +883,7 @@
                         anticipatePin: 1,
                         invalidateOnRefresh: true,
                         onUpdate: (self) => {
-                            const idx = Math.min(steps.length - 1, Math.floor(self.progress * steps.length));
+                            const idx = Math.min(steps.length - 1, Math.round(self.progress * (steps.length - 1)));
                             if (curEl && idx !== lastIdx) {
                                 const dir = idx > lastIdx ? 1 : -1;
                                 lastIdx = idx;
@@ -900,8 +906,8 @@
                         deckTl.to(steps[j], {
                             z: -120 * depth,
                             scale: Math.max(0.76, 1 - 0.08 * depth),
-                            filter: `brightness(${Math.max(0.3, 1 - 0.4 * depth).toFixed(2)})`,
-                            opacity: depth > 2 ? 0.35 : 1,
+                            '--dim': Math.min(0.7, 0.32 * depth),
+                            opacity: depth > 2 ? 0 : 1,
                             duration: 1,
                             ease: 'power2.inOut',
                         }, pos);
@@ -913,7 +919,7 @@
 
                 return () => {
                     processSec.classList.remove('is-deck');
-                    gsap.set(steps, { clearProps: 'transform,opacity,filter,zIndex' });
+                    gsap.set(steps, { clearProps: 'transform,opacity,filter,zIndex,--dim' });
                 };
             });
 
@@ -1323,6 +1329,9 @@
         let composer = null;
         let bloomPass = null;
         let postPass = null;
+        let dropComposer = false;
+        let hideKnot = false;
+        let activeDpr = dpr;
         if (!(small || root.classList.contains('perf-low') || reduceMotion)) {
             try {
                 const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
@@ -1477,11 +1486,11 @@
         function resize() {
             const w = window.innerWidth;
             const h = window.innerHeight;
-            const nextDpr = root.classList.contains('perf-low') ? 1 : Math.min(window.devicePixelRatio, w < 768 ? 1.5 : 2);
-            renderer.setPixelRatio(nextDpr);
+            activeDpr = root.classList.contains('perf-low') ? 1 : Math.min(window.devicePixelRatio, w < 768 ? 1.5 : 2);
+            renderer.setPixelRatio(activeDpr);
             renderer.setSize(w, h, false);
             if (composer) {
-                composer.setPixelRatio(nextDpr);
+                composer.setPixelRatio(activeDpr);
                 composer.setSize(w, h);
             }
             camera.aspect = w / h;
@@ -1530,7 +1539,7 @@
 
             if (knotMesh) {
                 const knotAmount = Math.max(0, scene3d.knot * (1 - scene3d.intro * 0.85));
-                const showKnot = !(window.innerWidth < 768 || root.classList.contains('perf-low') || reduceMotion) && knotAmount > 0.005;
+                const showKnot = !(window.innerWidth < 768 || root.classList.contains('perf-low') || hideKnot || reduceMotion) && knotAmount > 0.005;
                 knotMesh.visible = showKnot;
                 if (showKnot) {
                     knotSpin += dt * 0.22;
@@ -1563,7 +1572,7 @@
                 }
             }
 
-            if (composer && !(window.innerWidth < 768 || root.classList.contains('perf-low'))) {
+            if (composer && !dropComposer && !(window.innerWidth < 768 || root.classList.contains('perf-low'))) {
                 composer.render();
             } else {
                 renderer.render(scene, camera);
@@ -1589,33 +1598,40 @@
             render(0);
             return;
         }
-        // Adaptive quality: if frames run slow, drop resolution, then particle count
+        // FPS governor: if rolling avg frame time > 22ms for 2s, drop composer -> halve pixel ratio -> hide knot
         let frames = 0;
         let slowTime = 0;
         let level = 0;
         let prev = performance.now();
+        let canvasVisible = true;
+        let loopActive = false;
+        let rafId = 0;
+
         const tick = () => {
+            if (document.hidden || !canvasVisible) return;
             const now = performance.now();
             const ft = now - prev;
             prev = now;
             render(now);
-            if (document.hidden || ft > 250) return;
+            if (ft > 250) return;
             frames++;
             slowTime += ft;
-            if (frames === 90) {
+            if (slowTime >= 2000 && frames >= 20) {
                 const avg = slowTime / frames;
-                if (avg > 22 && level < 2) {
+                if (avg > 22 && level < 3) {
                     level++;
-                    root.classList.add('perf-low');
+                    if (level === 1 && !composer) level++;
                     if (level === 1) {
-                        renderer.setPixelRatio(1);
+                        dropComposer = true;
+                    } else if (level === 2) {
+                        activeDpr = Math.max(1, activeDpr * 0.5);
+                        renderer.setPixelRatio(activeDpr);
                         renderer.setSize(window.innerWidth, window.innerHeight, false);
-                        if (composer) {
-                            composer.setPixelRatio(1);
-                            composer.setSize(window.innerWidth, window.innerHeight);
-                        }
-                        uniforms.uSize.value = small ? 3.4 : 3.0;
+                        uniforms.uSize.value = (small ? 3.4 : 3.0) * activeDpr;
                     } else {
+                        hideKnot = true;
+                        if (knotMesh) knotMesh.visible = false;
+                        root.classList.add('perf-low');
                         geometry.setDrawRange(0, Math.floor(COUNT * 0.55));
                     }
                 }
@@ -1623,14 +1639,30 @@
                 slowTime = 0;
             }
         };
-        if (hasGsap) gsap.ticker.add(tick);
-        else {
-            const loop = () => {
-                tick();
-                requestAnimationFrame(loop);
-            };
-            requestAnimationFrame(loop);
-        }
+
+        const loop = () => {
+            tick();
+            if (loopActive) rafId = requestAnimationFrame(loop);
+        };
+        const syncLoop = () => {
+            const shouldRun = !document.hidden && canvasVisible;
+            if (shouldRun === loopActive) return;
+            loopActive = shouldRun;
+            if (shouldRun) {
+                prev = performance.now();
+                if (hasGsap) gsap.ticker.add(tick);
+                else rafId = requestAnimationFrame(loop);
+            } else {
+                if (hasGsap) gsap.ticker.remove(tick);
+                else cancelAnimationFrame(rafId);
+            }
+        };
+        document.addEventListener('visibilitychange', syncLoop);
+        whenVisible(canvas, (on) => {
+            canvasVisible = on;
+            syncLoop();
+        });
+        syncLoop();
     }
 
 
