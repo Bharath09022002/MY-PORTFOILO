@@ -2,7 +2,7 @@
 
 Updated: 2026-12-14T15:00:00+05:30
 Agent: Antigravity
-Current phase: 19
+Current phase: 20
 
 | Phase | Title | State | Commit | Gate evidence |
 |---|---|---|---|---|
@@ -25,7 +25,7 @@ Current phase: 19
 | 17 | Fallbacks + performance budget | DEFERRED |  |  |
 | 18 | Smooth spine + body surface, scales, lighting | DONE |  | `Select-String -Pattern upRef` empty; `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; 10s idle Indigo (`phase18-indigo.png`, `phase18-indigo-10s.png`) & Paper (`phase18-paper.png`): twist-free parallel-transport body across vertical loops, stratified round scaled surface w/ smooth 70deg belly plates & 3D rim lighting; `script.js:1231-1275` `mulberry32` + stratified body, `script.js:1632-1745,2015` `smoothDampVec3` + Laplacian + `computeParallelTransport`, `script.js:2048,2096` `uSpineN`, `script.js:2310-2326` scale pattern + lighting + rim |
 | 19 | Head anatomy (SDF-sampled) | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; Closeup head screenshots Indigo (`phase19-head-indigo.png`) & Paper (`phase19-head-paper.png`): SDF-sampled cranium/snout/nose bulb w/ nostrils, open jaw w/ fangs & tongue, brow ridges, antler horns w/ side branches, cheek frills, glowing eye spheres, 24 mane + 8 beard strands; `script.js:1257-1353,1404-1455` SDF `smin`/projection sampling + hair strands, `script.js:1692,2177,2337` `aNormal`, `script.js:2406-2440` eye glow branch |
-| 20 | Limbs, claws, fins, whiskers, tail, sizing | TODO |  |  |
+| 20 | Limbs, claws, fins, whiskers, tail, sizing | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; Indigo (`phase20-indigo-full.png`, `phase20-indigo-clip.png`) & Paper (`phase20-paper-real-full.png`, `phase20-paper-real-clip.png`): re-budgeted COUNT (`nBody 46%`, `nDorsalFin 8%`, `nTailFin 4%`, `nHeadCore 16%`, `nHairHead 7%`, `nLegsCore 12%`, `nElbowFlames 2%`, `nWhiskers ~5%`), 4 articulated SDF legs + 4 claws + elbow flames + diagonal gait, 34-tooth continuous dorsal fin membrane w/ tailward ripple, tapering whiskers (`1.6`) + 14-strand tail flame + ventral tail fin, deterministic `aSize` sizing; `script.js:1251-1259,1361-1408,1446-1612` CPU geometry/budget, `script.js:2269,2423-2476,2526-2529` `aSize` + fin/leg/whisker/tail shaders |
 | 21 | Motion polish + fallbacks + performance | TODO |  |  |
 
 States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED

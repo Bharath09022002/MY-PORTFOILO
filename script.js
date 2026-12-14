@@ -1159,6 +1159,7 @@
         const dragonAttr = new Float32Array(COUNT * 4);
         const localAttr = new Float32Array(COUNT * 3);
         const normalAttr = new Float32Array(COUNT * 3);
+        const sizeAttr = new Float32Array(COUNT);
         const namePos = new Float32Array(COUNT * 3);
         const nameU = new Float32Array(COUNT);
         const scatter = new Float32Array(COUNT * 3);
@@ -1246,12 +1247,17 @@
             order[k] = order[j];
             order[j] = tmp;
         }
-        const nBody = Math.round(COUNT * 0.60);
-        const nSpikes = Math.round(COUNT * 0.08);
-        const nHead = Math.round(COUNT * 0.16);
-        const nLegs = Math.round(COUNT * 0.08);
-        const nWhiskers = Math.round(COUNT * 0.04);
-        const nTail = Math.max(0, COUNT - nBody - nSpikes - nHead - nLegs - nWhiskers);
+        // Phase 20 budget: body 46%, head 16%, dorsal+tail fins 12%, legs+claws 12%, mane/beard/elbow flames 9%, whiskers 5%
+        const nBody = Math.round(COUNT * 0.46);
+        const nDorsalFin = Math.round(COUNT * 0.08);
+        const nTailFin = Math.round(COUNT * 0.04);
+        const nHeadCore = Math.round(COUNT * 0.16);
+        const nHairHead = Math.round(COUNT * 0.07);
+        const nLegsCore = Math.round(COUNT * 0.12);
+        const nElbowFlames = Math.round(COUNT * 0.02);
+        const nWhiskers = Math.max(0, COUNT - nBody - nDorsalFin - nTailFin - nHeadCore - nHairHead - nLegsCore - nElbowFlames);
+        const nHead = nHeadCore + nHairHead;
+        const nLegs = nLegsCore + nElbowFlames;
 
         // Phase 19: SDF primitives & head anatomy sampler (skull, snout, nose, jaw, fangs, horns, frills, tongue)
         const smin = (a, b, k) => {
@@ -1324,7 +1330,8 @@
         };
 
         const headSdfPts = [];
-        const nSdfTarget = Math.floor(nHead * 0.68);
+        const nEyePts = Math.floor(nHeadCore * 0.12);
+        const nSdfTarget = Math.max(1, nHeadCore - nEyePts);
         const regions = [
             [-0.28, 0.68, -0.32, 0.32, -0.26, 0.28], // skull / snout / jaw / frills
             [-0.54, 0.08, -0.28, 0.28, 0.14, 0.54],  // antler horns
@@ -1347,12 +1354,60 @@
                 headSdfPts.push({ x: px, y: py, z: pz, nx: n[0], ny: n[1], nz: n[2], tone: info.isAccent ? 0 : 1 });
             }
         }
-        const nEyePts = Math.floor(nHead * 0.09);
-        const nHairPts = Math.max(0, nHead - headSdfPts.length - nEyePts);
         const nManeStrands = 24;
         const nBeardStrands = 8;
 
-        const cSpikes = nBody + nSpikes;
+        // Phase 20: SDF leg + forearm + foot pad + 4 curved claws sampler (right side, mirrored by side)
+        const legSDFDetail = (px, py, pz) => {
+            const upper = sdCapsule(px, py, pz, 0, 0.02, 0, -0.10, 0.18, -0.22, 0.082, 0.058);
+            const forearm = sdCapsule(px, py, pz, -0.10, 0.18, -0.22, 0.09, 0.28, -0.43, 0.058, 0.042);
+            const pad = sdEllipsoid(px, py, pz, 0.11, 0.29, -0.45, 0.062, 0.052, 0.028);
+            let d = smin(smin(upper, forearm, 0.03), pad, 0.025);
+            // 3 forward curved claws + 1 rear dewclaw
+            const c1 = smin(
+                sdCapsule(px, py, pz, 0.15, 0.24, -0.45, 0.24, 0.21, -0.47, 0.020, 0.012),
+                sdCapsule(px, py, pz, 0.24, 0.21, -0.47, 0.30, 0.20, -0.52, 0.012, 0.004), 0.008);
+            const c2 = smin(
+                sdCapsule(px, py, pz, 0.16, 0.29, -0.45, 0.26, 0.29, -0.47, 0.022, 0.013),
+                sdCapsule(px, py, pz, 0.26, 0.29, -0.47, 0.33, 0.29, -0.53, 0.013, 0.004), 0.008);
+            const c3 = smin(
+                sdCapsule(px, py, pz, 0.15, 0.34, -0.45, 0.24, 0.37, -0.47, 0.020, 0.012),
+                sdCapsule(px, py, pz, 0.24, 0.37, -0.47, 0.30, 0.39, -0.52, 0.012, 0.004), 0.008);
+            const cBack = sdCapsule(px, py, pz, 0.07, 0.27, -0.43, -0.02, 0.24, -0.47, 0.018, 0.005);
+            const claws = Math.min(Math.min(c1, c2), Math.min(c3, cBack));
+            return { d: smin(d, claws, 0.01), isClaw: claws < d };
+        };
+        const legSDF = (px, py, pz) => legSDFDetail(px, py, pz).d;
+        const legGrad = (px, py, pz) => {
+            const e = 0.004;
+            const gx = legSDF(px + e, py, pz) - legSDF(px - e, py, pz);
+            const gy = legSDF(px, py + e, pz) - legSDF(px, py - e, pz);
+            const gz = legSDF(px, py, pz + e) - legSDF(px, py, pz - e);
+            const l = Math.hypot(gx, gy, gz) || 1;
+            return [gx / l, gy / l, gz / l];
+        };
+        const legSdfPts = [];
+        const legSampleTarget = Math.max(60, Math.ceil(nLegsCore / 4));
+        for (let tries = 0; tries < legSampleTarget * 12 && legSdfPts.length < legSampleTarget; tries++) {
+            const isClawZone = tries % 3 === 0;
+            let px = isClawZone ? (-0.04 + rng() * 0.39) : (-0.18 + rng() * 0.36);
+            let py = isClawZone ? (0.18 + rng() * 0.24) : (-0.06 + rng() * 0.42);
+            let pz = isClawZone ? (-0.54 + rng() * 0.14) : (-0.50 + rng() * 0.54);
+            for (let step = 0; step < 2; step++) {
+                const dist = legSDF(px, py, pz);
+                const g = legGrad(px, py, pz);
+                px -= dist * g[0];
+                py -= dist * g[1];
+                pz -= dist * g[2];
+            }
+            const info = legSDFDetail(px, py, pz);
+            if (Math.abs(info.d) < 0.008) {
+                const n = legGrad(px, py, pz);
+                legSdfPts.push({ x: px, y: py, z: pz, nx: n[0], ny: n[1], nz: n[2], claw: info.isClaw });
+            }
+        }
+
+        const cSpikes = nBody + nDorsalFin;
         const cHead = cSpikes + nHead;
         const cLegs = cHead + nLegs;
         const cWhiskers = cLegs + nWhiskers;
@@ -1371,6 +1426,7 @@
             const idx = order[slot];
             const i3 = idx * 3;
             const i4 = idx * 4;
+            sizeAttr[idx] = 1.0;
             if (slot < nBody) {
                 // Stratified grid along u x angle with up to 35% half-cell jitter
                 const ringIdx = Math.floor(slot / bodyCols);
@@ -1385,28 +1441,37 @@
                 localAttr[i3] = 0;
                 localAttr[i3 + 1] = 0;
                 localAttr[i3 + 2] = 0;
+                sizeAttr[idx] = (colIdx + ringIdx) % 3 === 0 ? 1.1 : 1.0;
                 tones[idx] = 1;
             } else if (slot < cSpikes) {
-                const t = (slot - nBody) / Math.max(1, nSpikes - 1);
-                const step = Math.round((0.06 + t * 0.88) / 0.025) * 0.025;
-                const saw = (slot % 7) / 6;
-                dragonAttr[i4] = Math.min(0.95, step + saw * 0.008);
-                dragonAttr[i4 + 1] = (Math.random() - 0.5) * 0.14;
-                dragonAttr[i4 + 2] = saw;
+                // Continuous sawtooth dorsal fin membrane (~34 points along u 0.10..0.92)
+                const fSub = slot - nBody;
+                const u = 0.10 + rng() * 0.82;
+                const toothPhase = ((u - 0.10) / 0.82) * 34.0;
+                const frac = toothPhase - Math.floor(toothPhase);
+                const hEnv = 1.0 - Math.abs(frac - 0.22) / 0.78;
+                const vFrac = fSub % 3 === 0 ? 1.0 : Math.pow(rng(), 0.55);
+                const edgeHighlight = vFrac > 0.88;
+                dragonAttr[i4] = u;
+                dragonAttr[i4 + 1] = edgeHighlight ? 1.0 : 0.0;
+                dragonAttr[i4 + 2] = Math.max(0.04, hEnv * vFrac);
                 dragonAttr[i4 + 3] = 1;
-                localAttr[i3] = saw;
-                localAttr[i3 + 1] = (Math.random() - 0.5) * 0.03;
+                localAttr[i3] = vFrac;
+                localAttr[i3 + 1] = (rng() - 0.5) * 0.015;
                 localAttr[i3 + 2] = 0;
+                normalAttr[i3] = 0; normalAttr[i3 + 1] = 0; normalAttr[i3 + 2] = 1;
+                sizeAttr[idx] = edgeHighlight ? 0.8 : 0.68;
                 tones[idx] = 0;
             } else if (slot < cHead) {
                 const sub = slot - cSpikes;
-                let fx = 0, ry = 0, uz = 0, nx = 0, ny = 0, nz = 1, rf = -1, uHead = 0, angH = 0, tone = 1;
+                let fx = 0, ry = 0, uz = 0, nx = 0, ny = 0, nz = 1, rf = -1, uHead = 0, angH = 0, tone = 1, sz = 0.95;
                 if (sub < headSdfPts.length) {
                     const pt = headSdfPts[sub];
                     fx = pt.x; ry = pt.y; uz = pt.z;
                     nx = pt.nx; ny = pt.ny; nz = pt.nz;
                     rf = -1.0;
                     tone = pt.tone;
+                    sz = pt.tone === 0 ? 0.88 : 1.0;
                 } else if (sub < headSdfPts.length + nEyePts) {
                     // Glowing eye spheres set inside carved eye sockets
                     const eSub = sub - headSdfPts.length;
@@ -1422,11 +1487,13 @@
                     nx = ex; ny = ey; nz = ez;
                     rf = 2.0;
                     tone = 0;
+                    sz = 1.4;
                 } else {
                     // 24 mane strands along u = 0..0.12 + 8 tapered beard strands under jaw
                     const hSub = sub - headSdfPts.length - nEyePts;
                     const isBeard = hSub % 4 === 0;
                     const s = rng();
+                    sz = 0.85 - s * 0.45;
                     if (isBeard) {
                         const strandIdx = hSub % nBeardStrands;
                         const sideAngle = ((strandIdx / (nBeardStrands - 1)) - 0.5) * 1.1;
@@ -1441,7 +1508,7 @@
                     } else {
                         const strandIdx = hSub % nManeStrands;
                         const ca = ((strandIdx / nManeStrands) - 0.5) * Math.PI * 1.4;
-                        const uOff = (strandIdx % 4) * 0.035; // 0..0.105 along neck
+                        const uOff = (strandIdx % 4) * 0.035;
                         const rSweep = 0.18 + s * 0.30;
                         uHead = uOff;
                         fx = -0.02 - s * 0.38;
@@ -1463,62 +1530,85 @@
                 normalAttr[i3] = nx;
                 normalAttr[i3 + 1] = ny;
                 normalAttr[i3 + 2] = nz;
+                sizeAttr[idx] = sz;
                 tones[idx] = tone;
             } else if (slot < cLegs) {
                 const sub = slot - cHead;
                 const leg = legAnchors[sub % 4];
-                const lt = (sub % Math.max(1, Math.floor(nLegs / 4))) / Math.max(1, Math.floor(nLegs / 4) - 1);
-                let fx = 0, sideOff = 0, upOff = 0, segT = lt;
-                if (lt < 0.35) {
-                    const st = lt / 0.35;
-                    fx = -0.04 * st;
-                    sideOff = 0.22 + 0.14 * st;
-                    upOff = -0.06 - 0.18 * st;
-                } else if (lt < 0.7) {
-                    const st = (lt - 0.35) / 0.35;
-                    fx = -0.04 + 0.12 * st;
-                    sideOff = 0.36 + 0.08 * st;
-                    upOff = -0.24 - 0.18 * st;
+                if (sub < nLegsCore && legSdfPts.length) {
+                    const pt = legSdfPts[Math.floor(sub / 4) % legSdfPts.length];
+                    dragonAttr[i4] = leg.u;
+                    dragonAttr[i4 + 1] = leg.side;
+                    dragonAttr[i4 + 2] = -1.0; // SDF rigid/hinged leg point
+                    dragonAttr[i4 + 3] = 3;
+                    localAttr[i3] = pt.x;
+                    localAttr[i3 + 1] = leg.side * pt.y;
+                    localAttr[i3 + 2] = pt.z;
+                    normalAttr[i3] = pt.nx;
+                    normalAttr[i3 + 1] = leg.side * pt.ny;
+                    normalAttr[i3 + 2] = pt.nz;
+                    sizeAttr[idx] = pt.claw ? 0.78 : 0.92;
+                    tones[idx] = pt.claw ? 0 : 1;
                 } else {
-                    // Wrist & 3 splayed claws
-                    const clawId = (sub % 3) - 1;
-                    const ct = (lt - 0.7) / 0.3;
-                    fx = 0.08 + ct * 0.18;
-                    sideOff = 0.44 + clawId * ct * 0.11;
-                    upOff = -0.42 - ct * 0.08;
+                    // 5 elbow flame strands per leg
+                    const fIdx = Math.floor(sub / 4) % 5;
+                    const s = rng();
+                    dragonAttr[i4] = leg.u;
+                    dragonAttr[i4 + 1] = leg.side;
+                    dragonAttr[i4 + 2] = s;
+                    dragonAttr[i4 + 3] = 3;
+                    localAttr[i3] = -0.11 - s * 0.28;
+                    localAttr[i3 + 1] = leg.side * (0.19 + s * 0.14 + (fIdx - 2) * 0.025);
+                    localAttr[i3 + 2] = -0.22 + (fIdx - 2) * 0.03 + s * 0.14;
+                    normalAttr[i3] = -0.4; normalAttr[i3 + 1] = leg.side * 0.8; normalAttr[i3 + 2] = 0.4;
+                    sizeAttr[idx] = 0.8 - s * 0.45;
+                    tones[idx] = 0;
                 }
-                dragonAttr[i4] = leg.u;
-                dragonAttr[i4 + 1] = leg.side;
-                dragonAttr[i4 + 2] = segT;
-                dragonAttr[i4 + 3] = 3;
-                localAttr[i3] = fx + (Math.random() - 0.5) * 0.025;
-                localAttr[i3 + 1] = leg.side * sideOff + (Math.random() - 0.5) * 0.025;
-                localAttr[i3 + 2] = upOff + (Math.random() - 0.5) * 0.025;
-                tones[idx] = lt > 0.7 ? 0 : 1;
             } else if (slot < cWhiskers) {
                 const sub = slot - cLegs;
                 const side = sub % 2 === 0 ? 1 : -1;
-                const s = (sub / Math.max(1, nWhiskers - 1));
+                const s = Math.floor(sub / 2) / Math.max(1, Math.floor(nWhiskers / 2) - 1);
                 dragonAttr[i4] = 0;
                 dragonAttr[i4 + 1] = side;
                 dragonAttr[i4 + 2] = s;
                 dragonAttr[i4 + 3] = 4;
-                localAttr[i3] = 0.46;
-                localAttr[i3 + 1] = side * 0.13;
-                localAttr[i3 + 2] = 0.04;
-                tones[idx] = s > 0.35 ? 0 : 2;
+                localAttr[i3] = 0.52;
+                localAttr[i3 + 1] = side * 0.11;
+                localAttr[i3 + 2] = 0.05;
+                sizeAttr[idx] = 1.0 - s * 0.65;
+                tones[idx] = s > 0.25 ? 0 : 2;
             } else {
+                // Tail flame fin (~14 curved strands from u = 0.94..1.0) + matching ventral tail fin (u = 0.88..0.98)
                 const sub = slot - cWhiskers;
-                const s = sub / Math.max(1, nTail - 1);
-                const fanAngle = (Math.random() - 0.5) * Math.PI * 0.75;
-                dragonAttr[i4] = 0.96 + s * 0.04;
-                dragonAttr[i4 + 1] = fanAngle;
-                dragonAttr[i4 + 2] = s;
-                dragonAttr[i4 + 3] = 5;
-                localAttr[i3] = s * 0.65;
-                localAttr[i3 + 1] = Math.sin(fanAngle) * Math.sin(s * Math.PI) * 0.28;
-                localAttr[i3 + 2] = Math.cos(fanAngle) * Math.sin(s * Math.PI) * 0.16;
-                tones[idx] = 0;
+                const isVentral = sub % 5 === 0;
+                const s = rng();
+                if (isVentral) {
+                    const u = 0.88 + s * 0.10;
+                    const edge = Math.sin(s * Math.PI);
+                    const depth = edge * 0.16 * Math.pow(rng(), 0.5);
+                    dragonAttr[i4] = u;
+                    dragonAttr[i4 + 1] = 1.0; // ventral marker
+                    dragonAttr[i4 + 2] = s;
+                    dragonAttr[i4 + 3] = 5;
+                    localAttr[i3] = 0;
+                    localAttr[i3 + 1] = (rng() - 0.5) * 0.02;
+                    localAttr[i3 + 2] = -depth;
+                    sizeAttr[idx] = 0.72;
+                    tones[idx] = 0;
+                } else {
+                    const strandIdx = sub % 14;
+                    const fan = ((strandIdx / 13) - 0.5) * Math.PI * 0.75;
+                    const flare = Math.sin(s * Math.PI * 0.85) * 0.32;
+                    dragonAttr[i4] = 0.96 + s * 0.04;
+                    dragonAttr[i4 + 1] = fan;
+                    dragonAttr[i4 + 2] = s;
+                    dragonAttr[i4 + 3] = 5;
+                    localAttr[i3] = s * 0.82;
+                    localAttr[i3 + 1] = Math.sin(fan) * flare;
+                    localAttr[i3 + 2] = Math.cos(fan) * flare * 0.55;
+                    sizeAttr[idx] = 0.85 - s * 0.50;
+                    tones[idx] = 0;
+                }
             }
         }
         const NAME_COUNT = Math.floor(COUNT * 0.35);
@@ -1690,6 +1780,7 @@
         geometry.setAttribute('aDragon', new THREE.BufferAttribute(dragonAttr, 4));
         geometry.setAttribute('aLocal', new THREE.BufferAttribute(localAttr, 3));
         geometry.setAttribute('aNormal', new THREE.BufferAttribute(normalAttr, 3));
+        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizeAttr, 1));
         const namePosAttr = new THREE.BufferAttribute(namePos, 3);
         const nameUAttr = new THREE.BufferAttribute(nameU, 1);
         geometry.setAttribute('aName', namePosAttr);
@@ -2175,6 +2266,7 @@
                 attribute vec4 aDragon;
                 attribute vec3 aLocal;
                 attribute vec3 aNormal;
+                attribute float aSize;
                 attribute vec3 aName;
                 attribute float aNameU;
                 attribute vec3 aScatter;
@@ -2329,9 +2421,11 @@
                         return center + (B * sin(ang) + N * (cos(ang) * yEll)) * (r * rf);
                     }
                     if (part < 1.5) {
+                        // Continuous dorsal fin membrane w/ tailward ripple
                         outNormal = N;
-                        float h = r * (0.95 + 0.34 * rf);
-                        return center + N * h + B * aLocal.y + T * (0.04 * rf);
+                        float h = r * (0.95 + 0.55 * rf);
+                        float finWave = sin(u * 22.0 - uRippleTime * 1.4) * 0.075 * aLocal.x * uLegAnim;
+                        return center + N * h + B * (aLocal.y + finWave);
                     }
                     if (part < 2.5) {
                         outNormal = normalize((-T) * aNormal.x + B * aNormal.y + N * aNormal.z);
@@ -2341,23 +2435,44 @@
                         return center + (-T) * aLocal.x + B * (aLocal.y * (1.0 + flare) + sway) + N * (aLocal.z * (1.0 + flare));
                     }
                     if (part < 3.5) {
-                        outNormal = normalize(B * sign(aLocal.y) * 0.7 + N * 0.5);
-                        float swim = sin(uTime * 2.5 + ang * 1.5 + u * 8.0) * uLegAnim;
-                        float swingFwd = swim * 0.16 * rf;
-                        float swingUp = cos(uTime * 2.5 + ang * 1.5 + u * 8.0) * 0.07 * rf * uLegAnim;
-                        return center + (-T) * (aLocal.x + swingFwd) + B * aLocal.y + N * (aLocal.z + swingUp);
+                        // SDF leg attached to shoulder with diagonal gait rotation + elbow flex & elbow flame tuft
+                        vec3 hip = center + B * (ang * r * 0.85) - N * (r * 0.15);
+                        if (rf >= 0.0) {
+                            outNormal = normalize((-T) * aNormal.x + B * aNormal.y + N * aNormal.z);
+                            float fSway = sin(uTime * 4.2 - rf * 4.5 + ang) * 0.05 * rf * uLegAnim;
+                            return hip + (-T) * aLocal.x + B * (aLocal.y + fSway) + N * aLocal.z;
+                        }
+                        float phase = (u > 0.4 ? 3.14159 : 0.0) + (ang < 0.0 ? 3.14159 : 0.0);
+                        float swing = sin(uTime * 2.8 + phase) * 0.34 * uLegAnim;
+                        float cS = cos(swing);
+                        float sS = sin(swing);
+                        float lx = aLocal.x * cS - aLocal.z * sS;
+                        float lz = aLocal.x * sS + aLocal.z * cS;
+                        if (aLocal.z < -0.22) {
+                            float bend = cos(uTime * 2.8 + phase) * 0.18 * uLegAnim;
+                            lx += (aLocal.z + 0.22) * bend;
+                        }
+                        float nxRot = aNormal.x * cS - aNormal.z * sS;
+                        float nzRot = aNormal.x * sS + aNormal.z * cS;
+                        outNormal = normalize((-T) * nxRot + B * aNormal.y + N * nzRot);
+                        return hip + (-T) * lx + B * aLocal.y + N * lz;
                     }
                     if (part < 4.5) {
                         outNormal = N;
                         vec3 rootPt = center + (-T) * aLocal.x + B * aLocal.y + N * aLocal.z;
                         float s = rf;
                         float side = ang;
-                        float lagLat = sin(s * 4.8 - uTime * 3.4) * 0.20 * s * uLegAnim;
-                        float lagUp = cos(s * 4.0 - uTime * 2.9) * 0.12 * s * uLegAnim;
-                        return rootPt + T * (s * 1.4) + B * (side * 0.38 * pow(s, 0.75) + lagLat) + N * (0.10 * sin(s * 3.14159) + lagUp);
+                        float lagLat = sin(s * 5.2 - uTime * 3.5) * 0.22 * s * uLegAnim;
+                        float lagUp = cos(s * 4.2 - uTime * 3.0) * 0.14 * s * uLegAnim;
+                        return rootPt + T * (s * 1.6) + B * (side * 0.42 * pow(s, 0.75) + lagLat) + N * (0.11 * sin(s * 3.14159) + lagUp);
                     }
+                    // Tail flame + ventral fin
                     outNormal = N;
-                    float flutter = sin(uTime * 4.2 - rf * 5.0 + aRand * 3.0) * 0.05 * rf * uLegAnim;
+                    if (abs(ang - 1.0) < 0.01 && u < 0.985) {
+                        float vWave = sin(u * 24.0 - uRippleTime * 1.4) * 0.05 * uLegAnim;
+                        return center + N * (-r * 0.9 + aLocal.z) + B * (aLocal.y + vWave);
+                    }
+                    float flutter = sin(uTime * 4.2 - rf * 5.0 + ang * 2.0) * 0.08 * rf * uLegAnim;
                     return center + T * aLocal.x + B * (aLocal.y + flutter) + N * aLocal.z;
                 }
 
@@ -2405,9 +2520,13 @@
                     gl_Position = projectionMatrix * mv;
                     bool isEye = (abs(aDragon.w - 2.0) < 0.25) && (aDragon.z > 1.5) && (uStage < 0.5);
                     bool isManeFlare = (abs(aDragon.w - 2.0) < 0.25) && (aDragon.z >= 0.0 && aDragon.z <= 1.2);
+                    bool isFin = (abs(aDragon.w - 1.0) < 0.25);
                     float flareBoost = isManeFlare ? (1.0 + uManeFlare * 0.55) : 1.0;
-                    float ptScale = (isEye ? 1.4 : mix(1.0, 1.18, uLightMode)) * flareBoost;
-                    gl_PointSize = min(uSize * ptScale * (0.55 + aRand * 0.9) * (9.0 / -mv.z), uSize * 5.0);
+                    float ptScale = mix(1.0, 1.18, uLightMode) * flareBoost;
+                    float randSz = 0.55 + aRand * 0.9;
+                    float writeBlend = (aNameU >= 0.0) ? clamp(uWriteFade, 0.0, 1.0) : 0.0;
+                    float szFactor = mix(aSize, randSz, max(monoW, writeBlend));
+                    gl_PointSize = min(uSize * ptScale * szFactor * (9.0 / -mv.z), uSize * 5.0);
 
                     vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
                     float backFade = 1.0;
@@ -2437,7 +2556,7 @@
                     }
                     if (isManeFlare && uManeFlare > 0.01) vColor = mix(vColor, uC0, uManeFlare * 0.7);
                     vColor = mix(vColor, uC0, clamp(vShock * 1.6, 0.0, 1.0));
-                    float baseA = isEye ? 1.0 : (0.55 + 0.45 * (0.5 + 0.5 * sin(uTime * 1.5 + aRand * 40.0)) + vShock * 0.8);
+                    float baseA = isEye ? 1.0 : (isFin ? 0.8 : (0.55 + 0.45 * (0.5 + 0.5 * sin(uTime * 1.5 + aRand * 40.0)))) + vShock * 0.8;
                     vAlpha = baseA * backFade * (isManeFlare ? 1.0 + uManeFlare * 0.45 : 1.0) * mix(1.0, 1.2, uLightMode);
 
                     // Readability: dim particles over main text column during scroll journey
