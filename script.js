@@ -1076,7 +1076,8 @@
         const wave = new Float32Array(COUNT * 3);
         const ring = new Float32Array(COUNT * 3);
         const mono = new Float32Array(COUNT * 3);
-        const dust = new Float32Array(COUNT * 3);
+        const dragonAttr = new Float32Array(COUNT * 4);
+        const localAttr = new Float32Array(COUNT * 3);
         const scatter = new Float32Array(COUNT * 3);
         const rand = new Float32Array(COUNT);
         const tones = new Float32Array(COUNT);
@@ -1178,15 +1179,181 @@
             mono[i3 + 1] = sphere[i3 + 1];
             mono[i3 + 2] = sphere[i3 + 2];
 
-            // Stage 0: sparse ambient dust shell (6-9 units)
-            const dustR = 6 + Math.random() * 3;
-            dust[i3] = Math.cos(th) * rad * dustR;
-            dust[i3 + 1] = y * dustR;
-            dust[i3 + 2] = Math.sin(th) * rad * dustR;
-
             rand[i] = Math.random();
             const p = Math.random();
             tones[i] = p < 0.22 ? 0 : p < 0.8 ? 1 : 2;
+        }
+
+        // Phase 10: Procedural Eastern serpent dragon attribute assignment (interleaved so drawRange thinning keeps all parts)
+        const order = new Uint16Array(COUNT);
+        for (let i = 0; i < COUNT; i++) order[i] = i;
+        for (let k = COUNT - 1; k > 0; k--) {
+            const j = Math.floor(Math.random() * (k + 1));
+            const tmp = order[k];
+            order[k] = order[j];
+            order[j] = tmp;
+        }
+        const nBody = Math.round(COUNT * 0.62);
+        const nSpikes = Math.round(COUNT * 0.08);
+        const nHead = Math.round(COUNT * 0.14);
+        const nLegs = Math.round(COUNT * 0.08);
+        const nWhiskers = Math.round(COUNT * 0.04);
+        const nTail = Math.max(0, COUNT - nBody - nSpikes - nHead - nLegs - nWhiskers);
+
+        const cSpikes = nBody + nSpikes;
+        const cHead = cSpikes + nHead;
+        const cLegs = cHead + nLegs;
+        const cWhiskers = cLegs + nWhiskers;
+        const legAnchors = [
+            { u: 0.22, side: 1 },
+            { u: 0.26, side: -1 },
+            { u: 0.58, side: 1 },
+            { u: 0.62, side: -1 },
+        ];
+
+        for (let slot = 0; slot < COUNT; slot++) {
+            const idx = order[slot];
+            const i3 = idx * 3;
+            const i4 = idx * 4;
+            if (slot < nBody) {
+                const t = slot / Math.max(1, nBody - 1);
+                const u = 0.03 + t * 0.95;
+                const ang = Math.random() * Math.PI * 2;
+                const rf = 0.84 + Math.random() * 0.18;
+                dragonAttr[i4] = u;
+                dragonAttr[i4 + 1] = ang;
+                dragonAttr[i4 + 2] = rf;
+                dragonAttr[i4 + 3] = 0;
+                localAttr[i3] = 0;
+                localAttr[i3 + 1] = 0;
+                localAttr[i3 + 2] = 0;
+                tones[idx] = Math.cos(ang) < -0.15 ? 2 : 1;
+            } else if (slot < cSpikes) {
+                const t = (slot - nBody) / Math.max(1, nSpikes - 1);
+                const step = Math.round((0.06 + t * 0.88) / 0.025) * 0.025;
+                const saw = (slot % 7) / 6;
+                dragonAttr[i4] = Math.min(0.95, step + saw * 0.008);
+                dragonAttr[i4 + 1] = (Math.random() - 0.5) * 0.14;
+                dragonAttr[i4 + 2] = saw;
+                dragonAttr[i4 + 3] = 1;
+                localAttr[i3] = saw;
+                localAttr[i3 + 1] = (Math.random() - 0.5) * 0.03;
+                localAttr[i3 + 2] = 0;
+                tones[idx] = 0;
+            } else if (slot < cHead) {
+                const sub = slot - cSpikes;
+                const ht = sub / Math.max(1, nHead - 1);
+                let fx = 0, ry = 0, uz = 0, rf = 0.5, tone = 1;
+                if (ht < 0.36) {
+                    // Snout ellipsoid pointing along -T
+                    const a = Math.random() * Math.PI * 2;
+                    const p = Math.random();
+                    const taper = 1 - p * 0.55;
+                    fx = -0.02 + p * 0.58;
+                    ry = Math.cos(a) * 0.21 * taper;
+                    uz = 0.03 + Math.sin(a) * 0.13 * taper;
+                    if (Math.sin(a) < 0) uz *= 0.4;
+                    tone = p > 0.82 ? 0 : 1;
+                } else if (ht < 0.54) {
+                    // Lower jaw slightly ajar
+                    const a = Math.random() * Math.PI * 2;
+                    const p = Math.random();
+                    const taper = 1 - p * 0.55;
+                    fx = 0.02 + p * 0.44;
+                    ry = Math.cos(a) * 0.15 * taper;
+                    uz = -0.06 - fx * 0.28 + Math.sin(a) * 0.06 * taper;
+                    tone = p > 0.78 && Math.abs(ry) > 0.07 ? 0 : 1;
+                } else if (ht < 0.72) {
+                    // Two swept-back curved horns
+                    const side = sub % 2 === 0 ? 1 : -1;
+                    const s = Math.random();
+                    const j = 0.03 * (1 - 0.7 * s);
+                    fx = 0.06 - s * 0.54 + (Math.random() - 0.5) * j;
+                    ry = side * (0.13 + s * 0.14) + (Math.random() - 0.5) * j;
+                    uz = 0.18 + s * 0.28 + Math.sin(s * Math.PI) * 0.12 + (Math.random() - 0.5) * j;
+                    tone = 0;
+                } else if (ht < 0.82) {
+                    // Two bright glowing eye clusters
+                    const side = sub % 2 === 0 ? 1 : -1;
+                    fx = 0.19 + (Math.random() - 0.5) * 0.05;
+                    ry = side * 0.16 + (Math.random() - 0.5) * 0.04;
+                    uz = 0.15 + (Math.random() - 0.5) * 0.04;
+                    rf = 2.0;
+                    tone = 0;
+                } else {
+                    // Crown & cheek spiky mane
+                    const a = Math.random() * Math.PI * 2;
+                    const s = Math.random();
+                    const rBase = 0.20 + s * 0.26;
+                    fx = -0.02 - s * 0.34;
+                    ry = Math.cos(a) * rBase;
+                    uz = 0.05 + Math.sin(a) * rBase * 0.85;
+                    tone = s > 0.55 ? 0 : 2;
+                }
+                dragonAttr[i4] = 0;
+                dragonAttr[i4 + 1] = 0;
+                dragonAttr[i4 + 2] = rf;
+                dragonAttr[i4 + 3] = 2;
+                localAttr[i3] = fx;
+                localAttr[i3 + 1] = ry;
+                localAttr[i3 + 2] = uz;
+                tones[idx] = tone;
+            } else if (slot < cLegs) {
+                const sub = slot - cHead;
+                const leg = legAnchors[sub % 4];
+                const lt = (sub % Math.max(1, Math.floor(nLegs / 4))) / Math.max(1, Math.floor(nLegs / 4) - 1);
+                let fx = 0, sideOff = 0, upOff = 0, segT = lt;
+                if (lt < 0.35) {
+                    const st = lt / 0.35;
+                    fx = -0.04 * st;
+                    sideOff = 0.22 + 0.14 * st;
+                    upOff = -0.06 - 0.18 * st;
+                } else if (lt < 0.7) {
+                    const st = (lt - 0.35) / 0.35;
+                    fx = -0.04 + 0.12 * st;
+                    sideOff = 0.36 + 0.08 * st;
+                    upOff = -0.24 - 0.18 * st;
+                } else {
+                    // Wrist & 3 splayed claws
+                    const clawId = (sub % 3) - 1;
+                    const ct = (lt - 0.7) / 0.3;
+                    fx = 0.08 + ct * 0.18;
+                    sideOff = 0.44 + clawId * ct * 0.11;
+                    upOff = -0.42 - ct * 0.08;
+                }
+                dragonAttr[i4] = leg.u;
+                dragonAttr[i4 + 1] = leg.side;
+                dragonAttr[i4 + 2] = segT;
+                dragonAttr[i4 + 3] = 3;
+                localAttr[i3] = fx + (Math.random() - 0.5) * 0.025;
+                localAttr[i3 + 1] = leg.side * sideOff + (Math.random() - 0.5) * 0.025;
+                localAttr[i3 + 2] = upOff + (Math.random() - 0.5) * 0.025;
+                tones[idx] = lt > 0.7 ? 0 : 1;
+            } else if (slot < cWhiskers) {
+                const sub = slot - cLegs;
+                const side = sub % 2 === 0 ? 1 : -1;
+                const s = (sub / Math.max(1, nWhiskers - 1));
+                dragonAttr[i4] = 0;
+                dragonAttr[i4 + 1] = side;
+                dragonAttr[i4 + 2] = s;
+                dragonAttr[i4 + 3] = 4;
+                localAttr[i3] = 0.46;
+                localAttr[i3 + 1] = side * 0.13;
+                localAttr[i3 + 2] = 0.04;
+                tones[idx] = s > 0.35 ? 0 : 2;
+            } else {
+                const sub = slot - cWhiskers;
+                const s = sub / Math.max(1, nTail - 1);
+                const fanAngle = (Math.random() - 0.5) * Math.PI * 0.75;
+                dragonAttr[i4] = 0.96 + s * 0.04;
+                dragonAttr[i4 + 1] = fanAngle;
+                dragonAttr[i4 + 2] = s;
+                dragonAttr[i4 + 3] = 5;
+                localAttr[i3] = s * 0.65;
+                localAttr[i3 + 1] = Math.sin(fanAngle) * Math.sin(s * Math.PI) * 0.28;
+                localAttr[i3 + 2] = Math.cos(fanAngle) * Math.sin(s * Math.PI) * 0.16;
+                tones[idx] = 0;
+            }
         }
         await yieldFrame();
 
@@ -1197,7 +1364,8 @@
         geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 3));
         const monoAttr = new THREE.BufferAttribute(mono, 3);
         geometry.setAttribute('aMono', monoAttr);
-        geometry.setAttribute('aDust', new THREE.BufferAttribute(dust, 3));
+        geometry.setAttribute('aDragon', new THREE.BufferAttribute(dragonAttr, 4));
+        geometry.setAttribute('aLocal', new THREE.BufferAttribute(localAttr, 3));
         geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
         geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
         geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
@@ -1211,6 +1379,80 @@
             monoAttr.needsUpdate = true;
         }
 
+        const DRAGON_SPINE_N = 16;
+        const DRAGON_HIST_MAX = 400;
+        const DRAGON_LEN = 7.5;
+        const dragonSpine = Array.from({ length: DRAGON_SPINE_N }, () => new THREE.Vector3());
+        const dragon = {
+            head: new THREE.Vector3(),
+            target: new THREE.Vector3(),
+            history: Array.from({ length: DRAGON_HIST_MAX }, () => new THREE.Vector3()),
+            histLen: 0,
+            writeIdx: 0,
+            spine: dragonSpine,
+        };
+        const figureEightAt = (t) => {
+            const xScale = Math.min(1.05, camera.aspect / 1.7);
+            const cx = 3.15 * xScale;
+            return {
+                x: cx + Math.sin(t * 0.55) * 1.35 * xScale,
+                y: -0.15 + Math.sin(t * 1.1) * 1.45,
+                z: Math.cos(t * 0.55) * 0.85,
+            };
+        };
+        const resampleDragonSpine = (len = DRAGON_LEN) => {
+            const count = dragon.histLen;
+            if (count < 2) return;
+            dragonSpine[0].copy(dragon.head);
+            const stepLen = len / (DRAGON_SPINE_N - 1);
+            let k = 1;
+            let acc = 0;
+            let prevP = dragon.head;
+            for (let step = 1; step < count && k < DRAGON_SPINE_N; step++) {
+                const idx = (dragon.writeIdx - step + DRAGON_HIST_MAX) % DRAGON_HIST_MAX;
+                const curP = dragon.history[idx];
+                const seg = prevP.distanceTo(curP);
+                while (k < DRAGON_SPINE_N && acc + seg >= k * stepLen && seg > 0.0001) {
+                    const f = (k * stepLen - acc) / seg;
+                    dragonSpine[k].copy(prevP).lerp(curP, f);
+                    k++;
+                }
+                acc += seg;
+                prevP = curP;
+            }
+            while (k < DRAGON_SPINE_N) {
+                dragonSpine[k].copy(prevP);
+                k++;
+            }
+        };
+        // Pre-fill ring buffer backwards along initial figure-eight so the full dragon appears on frame 1
+        for (let i = DRAGON_HIST_MAX - 1; i >= 0; i--) {
+            const pt = figureEightAt(-i * 0.025);
+            const slot = (DRAGON_HIST_MAX - 1 - i) % DRAGON_HIST_MAX;
+            dragon.history[slot].set(pt.x, pt.y, pt.z);
+            dragon.writeIdx = slot;
+        }
+        dragon.histLen = DRAGON_HIST_MAX;
+        dragon.head.copy(dragon.history[dragon.writeIdx]);
+        dragon.target.copy(dragon.head);
+        resampleDragonSpine(DRAGON_LEN);
+
+        const updateDragon = (t, dt) => {
+            const aim = figureEightAt(t);
+            dragon.target.set(aim.x, aim.y, aim.z);
+            const chase = 1 - Math.exp(-dt * 4.5);
+            dragon.head.lerp(dragon.target, chase);
+            const last = dragon.history[dragon.writeIdx];
+            if (dragon.head.distanceToSquared(last) >= 0.0004) {
+                dragon.writeIdx = (dragon.writeIdx + 1) % DRAGON_HIST_MAX;
+                dragon.history[dragon.writeIdx].copy(dragon.head);
+                if (dragon.histLen < DRAGON_HIST_MAX) dragon.histLen++;
+            } else {
+                last.copy(dragon.head);
+            }
+            resampleDragonSpine(DRAGON_LEN);
+        };
+
         const uniforms = {
             uTime: { value: 0 },
             uStage: { value: 0 },
@@ -1218,6 +1460,9 @@
             uTwist: { value: 0 },
             uSpin: { value: 0 },
             uOpacity: { value: 1 },
+            uLightMode: { value: 0 },
+            uLegAnim: { value: 1 },
+            uSpine: { value: dragonSpine },
             uSize: { value: (small ? 3.4 : 3.0) * dpr },
             uC0: { value: new THREE.Color() },
             uC1: { value: new THREE.Color() },
@@ -1238,7 +1483,8 @@
                 attribute vec3 aWave;
                 attribute vec3 aRing;
                 attribute vec3 aMono;
-                attribute vec3 aDust;
+                attribute vec4 aDragon;
+                attribute vec3 aLocal;
                 attribute vec3 aScatter;
                 attribute float aRand;
                 attribute float aTone;
@@ -1255,6 +1501,9 @@
                 uniform float uTwist;
                 uniform float uSpin;
                 uniform float uSize;
+                uniform float uLightMode;
+                uniform float uLegAnim;
+                uniform vec3 uSpine[16];
                 varying vec3 vColor;
                 varying float vAlpha;
                 varying float vShock;
@@ -1265,15 +1514,114 @@
                     return mat2(c, -s, s, c) * v;
                 }
 
+                // Constant-index lookup so uSpine works in both WebGL1 & WebGL2 shaders
+                vec3 getSpine(int idx) {
+                    if (idx <= 0) return uSpine[0];
+                    if (idx == 1) return uSpine[1];
+                    if (idx == 2) return uSpine[2];
+                    if (idx == 3) return uSpine[3];
+                    if (idx == 4) return uSpine[4];
+                    if (idx == 5) return uSpine[5];
+                    if (idx == 6) return uSpine[6];
+                    if (idx == 7) return uSpine[7];
+                    if (idx == 8) return uSpine[8];
+                    if (idx == 9) return uSpine[9];
+                    if (idx == 10) return uSpine[10];
+                    if (idx == 11) return uSpine[11];
+                    if (idx == 12) return uSpine[12];
+                    if (idx == 13) return uSpine[13];
+                    if (idx == 14) return uSpine[14];
+                    return uSpine[15];
+                }
+
+                vec3 evalSpineCR(float u) {
+                    float s = clamp(u, 0.0, 0.9999) * 15.0;
+                    int i = int(floor(s));
+                    float f = fract(s);
+                    vec3 p0 = getSpine(i - 1 < 0 ? 0 : i - 1);
+                    vec3 p1 = getSpine(i);
+                    vec3 p2 = getSpine(i + 1 > 15 ? 15 : i + 1);
+                    vec3 p3 = getSpine(i + 2 > 15 ? 15 : i + 2);
+                    // Centripetal Catmull-Rom knots (alpha = 0.5)
+                    float t0 = 0.0;
+                    float t1 = max(sqrt(length(p1 - p0)), 0.001);
+                    float t2 = t1 + max(sqrt(length(p2 - p1)), 0.001);
+                    float t3 = t2 + max(sqrt(length(p3 - p2)), 0.001);
+                    float t = mix(t1, t2, f);
+                    vec3 A1 = (t1 - t) / max(t1 - t0, 0.001) * p0 + (t - t0) / max(t1 - t0, 0.001) * p1;
+                    vec3 A2 = (t2 - t) / max(t2 - t1, 0.001) * p1 + (t - t1) / max(t2 - t1, 0.001) * p2;
+                    vec3 A3 = (t3 - t) / max(t3 - t2, 0.001) * p2 + (t - t2) / max(t3 - t2, 0.001) * p3;
+                    vec3 B1 = (t2 - t) / max(t2 - t0, 0.001) * A1 + (t - t0) / max(t2 - t0, 0.001) * A2;
+                    vec3 B2 = (t3 - t) / max(t3 - t1, 0.001) * A2 + (t - t1) / max(t3 - t1, 0.001) * A3;
+                    return (t2 - t) / max(t2 - t1, 0.001) * B1 + (t - t1) / max(t2 - t1, 0.001) * B2;
+                }
+
+                float dragonRadius(float u) {
+                    if (u < 0.08) return mix(0.30, 0.22, smoothstep(0.0, 0.08, u));
+                    if (u < 0.25) return mix(0.22, 0.34, smoothstep(0.08, 0.25, u));
+                    if (u < 0.55) return 0.34;
+                    return mix(0.34, 0.03, smoothstep(0.55, 1.0, u));
+                }
+
+                vec3 dragonPos() {
+                    float u = aDragon.x;
+                    float ang = aDragon.y + sin(u * 18.0 - uTime * 3.0) * 0.04;
+                    float rf = aDragon.z;
+                    float part = aDragon.w;
+
+                    vec3 center = evalSpineCR(u);
+                    vec3 pFwd = evalSpineCR(min(u + 0.006, 1.0));
+                    vec3 pBck = evalSpineCR(max(u - 0.006, 0.0));
+                    vec3 T = normalize(pFwd - pBck + vec3(0.0001, 0.0, 0.0));
+                    vec3 upRef = abs(T.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+                    vec3 B = normalize(cross(T, upRef));
+                    vec3 N = normalize(cross(B, T));
+                    float r = dragonRadius(u);
+
+                    if (part < 0.5) {
+                        // Body tube with slight inward jitter and scale ridge modulation
+                        float rMod = r * rf * (1.0 + 0.04 * cos(ang * 5.0));
+                        return center + (B * sin(ang) + N * cos(ang)) * rMod;
+                    }
+                    if (part < 1.5) {
+                        // Dorsal sawtooth spikes along the back (+N)
+                        float h = r * (0.95 + 0.34 * rf);
+                        return center + N * h + B * aLocal.y + T * (0.04 * rf);
+                    }
+                    if (part < 2.5) {
+                        // Head pointing forward along -T (+mane gentle flutter)
+                        float maneSway = aLocal.x < -0.02 ? sin(uTime * 3.2 - aLocal.x * 7.0 + aRand * 4.0) * 0.035 * uLegAnim : 0.0;
+                        return center + (-T) * aLocal.x + B * (aLocal.y + maneSway) + N * aLocal.z;
+                    }
+                    if (part < 3.5) {
+                        // 4 limbs + splayed claws with slow paddling swing
+                        float swim = sin(uTime * 2.5 + ang * 1.5 + u * 8.0) * uLegAnim;
+                        float swingFwd = swim * 0.16 * rf;
+                        float swingUp = cos(uTime * 2.5 + ang * 1.5 + u * 8.0) * 0.07 * rf * uLegAnim;
+                        return center + (-T) * (aLocal.x + swingFwd) + B * aLocal.y + N * (aLocal.z + swingUp);
+                    }
+                    if (part < 4.5) {
+                        // 2 long trailing snout whiskers (1.4 units) with sinusoidal lag
+                        vec3 rootPt = center + (-T) * aLocal.x + B * aLocal.y + N * aLocal.z;
+                        float s = rf;
+                        float side = ang;
+                        float lagLat = sin(s * 4.8 - uTime * 3.4) * 0.20 * s * uLegAnim;
+                        float lagUp = cos(s * 4.0 - uTime * 2.9) * 0.12 * s * uLegAnim;
+                        return rootPt + T * (s * 1.4) + B * (side * 0.38 * pow(s, 0.75) + lagLat) + N * (0.10 * sin(s * 3.14159) + lagUp);
+                    }
+                    // Tail flame / fin fanning behind spine[15]
+                    float flutter = sin(uTime * 4.2 - rf * 5.0 + aRand * 3.0) * 0.05 * rf * uLegAnim;
+                    return center + T * aLocal.x + B * (aLocal.y + flutter) + N * aLocal.z;
+                }
+
                 // Per-particle eased weight for the step from stage k to k+1
                 float stepW(float k) {
                     return smoothstep(0.0, 1.0, clamp((uStage - k) * 1.35 - aRand * 0.35, 0.0, 1.0));
                 }
 
                 void main() {
-                    // Stage 0: sparse ambient dust shell (6-9 units)
-                    vec3 dp = aDust * (1.0 + 0.03 * sin(uTime * 0.7 + aRand * 20.0));
-                    dp.xz = rot(dp.xz, uSpin * 0.4);
+                    // Stage 0: procedural Eastern serpent dragon
+                    vec3 dp = dragonPos();
 
                     // Sphere breathes (used at stage 4)
                     vec3 sp = position * (1.0 + 0.05 * sin(uTime * 1.3 + aRand * 25.0));
@@ -1318,17 +1666,19 @@
                     p.z += wave * 0.6;
                     vShock = wave;
 
-                    // Scroll velocity twists the cloud
-                    p.xz = rot(p.xz, uTwist * (p.y * 0.15));
+                    // Scroll velocity twists the cloud once past dragon stage
+                    p.xz = rot(p.xz, uTwist * (p.y * 0.15) * stepW(0.0));
 
                     vec4 mv = modelViewMatrix * vec4(p, 1.0);
                     gl_Position = projectionMatrix * mv;
-                    gl_PointSize = min(uSize * (0.55 + aRand * 0.9) * (9.0 / -mv.z), uSize * 5.0);
+                    bool isEye = (abs(aDragon.w - 2.0) < 0.25) && (aDragon.z > 1.5) && (uStage < 0.5);
+                    float ptScale = isEye ? 1.3 : mix(1.0, 1.18, uLightMode);
+                    gl_PointSize = min(uSize * ptScale * (0.55 + aRand * 0.9) * (9.0 / -mv.z), uSize * 5.0);
 
                     vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
                     vColor = mix(vColor, uC0, clamp(vShock * 1.6, 0.0, 1.0));
-                    vAlpha = 0.45 + 0.55 * sin(uTime * 1.5 + aRand * 40.0) * 0.5 + 0.25 + vShock * 0.8;
-                    vAlpha *= mix(0.25, 1.0, stepW(0.0));
+                    float baseA = 0.55 + 0.45 * (0.5 + 0.5 * sin(uTime * 1.5 + aRand * 40.0)) + vShock * 0.8;
+                    vAlpha = baseA * (isEye ? 1.5 : 1.0) * mix(1.0, 1.2, uLightMode);
                 }
             `,
             fragmentShader: /* glsl */`
@@ -1443,6 +1793,7 @@
             uniforms.uC1.value.set(t.p1);
             uniforms.uC2.value.set(t.p2);
             const light = t.mode === 'light';
+            uniforms.uLightMode.value = light ? 1 : 0;
             if (bloomPass) bloomPass.enabled = !light;
             material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
             material.needsUpdate = true;
@@ -1519,6 +1870,7 @@
             tilt.y += (tilt.ty - tilt.y) * 0.06;
 
             const stage = scene3d.stage;
+            if (!reduceMotion && dt > 0) updateDragon(t, dt);
             uniforms.uTime.value = t;
             uniforms.uStage.value = stage;
             uniforms.uIntro.value = scene3d.intro;
@@ -1526,21 +1878,22 @@
             uniforms.uTwist.value += (twistTarget - uniforms.uTwist.value) * 0.08;
             scene3d.velocity *= 0.92;
 
-            // Dim the cloud while it sits behind reading content
-            const solo = Math.max(1 - stage, stage - 3, 0); // 1 at stage 0 and 4
+            // Keep full dragon opacity in hero; dim only behind reading sections in later stages
+            const solo = Math.max(1 - stage, stage - 3, 0);
             uniforms.uOpacity.value = 0.5 + 0.5 * Math.min(1, solo);
 
             const aspect = camera.aspect;
             const narrow = aspect < 1;
+            const stageMix = Math.min(1, stage);
             const xFactor = Math.min(1, aspect / 1.6);
-            group.position.x = scene3d.x * xFactor;
-            group.position.y = scene3d.y + (narrow ? 1.7 * Math.max(0, 1 - stage) + 3.2 * Math.max(0, stage - 3) : 0);
-            group.scale.setScalar(scene3d.scale * (narrow ? 0.8 : 1));
+            group.position.x = scene3d.x * xFactor * stageMix;
+            group.position.y = scene3d.y * stageMix + (narrow ? 1.7 * Math.max(0, 1 - stage) + 3.2 * Math.max(0, stage - 3) : 0);
+            group.scale.setScalar((1 - stageMix) + stageMix * scene3d.scale * (narrow ? 0.8 : 1));
 
             spin += dt * 0.12;
             uniforms.uSpin.value = spin;
-            group.rotation.x = scene3d.rotX + pointer.y * 0.12 + tilt.y * 0.25;
-            group.rotation.y = pointer.x * 0.3 + tilt.x * 0.45;
+            group.rotation.x = scene3d.rotX + (pointer.y * 0.12 + tilt.y * 0.25) * stageMix;
+            group.rotation.y = (pointer.x * 0.3 + tilt.x * 0.45) * stageMix;
             camera.position.z = scene3d.camZ;
 
             // Unproject cursor onto z=0 plane in the cloud's local space (desktop only)
