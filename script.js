@@ -236,18 +236,14 @@
     // stage: 0 sphere, 1 galaxy, 2 wave field, 3 ring, 4 sphere again
     const scene3d = {
         intro: reduceMotion || !hasGsap ? 0 : 1,
-        stage: 0,
         x: 0,
         y: 0,
-        rotX: 0,
         scale: 1,
         camZ: 9,
         velocity: 0,
         write: 1,
         writeFade: 0,
-        writeFly: 0,
-        writeShort: 0,
-        dash: 0,
+        projectProg: 0,
         ready: false,
         onReady: null,
         buildWaypoints: null,
@@ -860,6 +856,7 @@
                         });
                     },
                     onUpdate: (self) => {
+                        scene3d.projectProg = self.progress;
                         const n = Math.min(items.length, Math.round(self.progress * (items.length - 1)) + 1);
                         counter.textContent = String(n).padStart(2, '0');
                     },
@@ -1021,11 +1018,7 @@
             });
         }
 
-        // 13. Scene: dragon dives in and dissolves into the "BP" monogram beside the contact form
-        gsap.fromTo(scene3d, { stage: 0, x: 0, scale: 1 }, {
-            stage: 1, x: 2.3, scale: 0.88, ease: 'none', immediateRender: false,
-            scrollTrigger: { trigger: '#contact', start: 'top 65%', end: 'top 18%', scrub: 1.2 },
-        });
+        // 13. Measure section anchors for scrubbed morph journey (Phase 24 replaces stage tween)
         if (scene3d.buildWaypoints) scene3d.buildWaypoints();
         ScrollTrigger.addEventListener('refresh', () => scene3d.buildWaypoints?.());
 
@@ -1201,7 +1194,94 @@
             }
         };
 
-        // Phase 23: Minimal geometry (texel coordinate + seeded random); all shape coordinates come from RGBA32F DataTextures
+        // Phase 24: Name particles for hero dragon-mouth breath writing
+        const namePos = new Float32Array(COUNT * 3);
+        const nameU = new Float32Array(COUNT).fill(-1);
+        const NAME_COUNT = Math.floor(COUNT * 0.35);
+        const fillNamePoints = () => {
+            const titleEl = document.querySelector('.hero-title');
+            const masks = titleEl ? titleEl.querySelectorAll('.mask') : [];
+            const lines = titleEl ? titleEl.querySelectorAll('.hero-line') : [];
+            const nameSamples = [];
+            nameU.fill(-1);
+            if (titleEl && masks.length >= 2 && lines.length >= 2) {
+                const vw = window.innerWidth;
+                const vh = window.innerHeight;
+                const worldH = 2 * Math.tan((45 * Math.PI) / 360) * 9;
+                const worldW = worldH * (vw / vh);
+                const toWorldX = (px) => (px / vw - 0.5) * worldW;
+                const toWorldY = (py) => (0.5 - py / vh) * worldH;
+                const titleCs = getComputedStyle(titleEl);
+                const nc = document.createElement('canvas');
+                const nctx = nc.getContext('2d', { willReadFrequently: true });
+                if (nctx) {
+                    const orderedPts = [];
+                    for (let li = 0; li < 2; li++) {
+                        const mr = masks[li].getBoundingClientRect();
+                        const padLeft = parseFloat(getComputedStyle(lines[li]).paddingLeft) || 0;
+                        const text = lines[li].textContent.trim();
+                        const r = document.createRange();
+                        r.selectNodeContents(lines[li]);
+                        const domW = Math.max(40, r.getBoundingClientRect().width);
+                        const domH = Math.max(20, mr.height);
+                        const ch = 84;
+                        const cw = Math.max(100, Math.round((domW / domH) * ch));
+                        nc.width = cw;
+                        nc.height = ch;
+                        nctx.setTransform(1, 0, 0, 1, 0, 0);
+                        nctx.clearRect(0, 0, cw, ch);
+                        const fontPx = ch * 0.86;
+                        nctx.font = `800 ${fontPx}px "Bricolage Grotesque", sans-serif`;
+                        if ('letterSpacing' in nctx && titleCs.letterSpacing && titleCs.letterSpacing !== 'normal') {
+                            nctx.letterSpacing = `${(parseFloat(titleCs.letterSpacing) || 0) * (ch / domH)}px`;
+                        }
+                        nctx.textBaseline = 'middle';
+                        nctx.textAlign = 'left';
+                        const measW = nctx.measureText(text).width || cw;
+                        nctx.save();
+                        nctx.scale(cw / measW, 1);
+                        if (li === 0) {
+                            nctx.fillStyle = '#fff';
+                            nctx.fillText(text, 0, ch * 0.54);
+                        } else {
+                            nctx.strokeStyle = '#fff';
+                            nctx.lineWidth = Math.max(3, fontPx * 0.045);
+                            nctx.lineJoin = 'round';
+                            nctx.strokeText(text, 0, ch * 0.54);
+                        }
+                        nctx.restore();
+                        const data = nctx.getImageData(0, 0, cw, ch).data;
+                        const baseLeft = mr.left + padLeft;
+                        const baseTop = mr.top + window.scrollY;
+                        for (let pxx = 0; pxx < cw; pxx += 2) {
+                            for (let py = 0; py < ch; py += 2) {
+                                if (data[(py * cw + pxx) * 4 + 3] > 95) {
+                                    orderedPts.push({
+                                        x: toWorldX(baseLeft + (pxx / cw) * domW),
+                                        y: toWorldY(baseTop + (py / ch) * domH),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    const totalPts = orderedPts.length;
+                    for (let i = 0; i < totalPts; i++) {
+                        nameSamples.push({ x: orderedPts[i].x, y: orderedPts[i].y, u: i / Math.max(1, totalPts - 1) });
+                    }
+                }
+            }
+            if (!nameSamples.length) return;
+            for (let k = 0; k < NAME_COUNT; k++) {
+                const idx = Math.floor((k / NAME_COUNT) * COUNT);
+                const s = nameSamples[Math.min(nameSamples.length - 1, Math.floor((k / NAME_COUNT) * nameSamples.length))];
+                namePos[idx * 3] = s.x + (rng() - 0.5) * 0.025;
+                namePos[idx * 3 + 1] = s.y + (rng() - 0.5) * 0.025;
+                namePos[idx * 3 + 2] = (rng() - 0.5) * 0.05;
+                nameU[idx] = 0.04 + s.u * 0.80;
+            }
+        };
+
+        // Phase 23/24: Geometry + name breath targets; all shape coordinates come from RGBA32F DataTextures
         const dummyPos = new Float32Array(COUNT * 3);
         const indexAttr = new Float32Array(COUNT * 2);
         const randAttr = new Float32Array(COUNT);
@@ -1214,18 +1294,57 @@
         geometry.setAttribute('position', new THREE.BufferAttribute(dummyPos, 3));
         geometry.setAttribute('aIndex', new THREE.BufferAttribute(indexAttr, 2));
         geometry.setAttribute('aRand', new THREE.BufferAttribute(randAttr, 1));
+        const namePosAttr = new THREE.BufferAttribute(namePos, 3);
+        const nameUAttr = new THREE.BufferAttribute(nameU, 1);
+        geometry.setAttribute('aName', namePosAttr);
+        geometry.setAttribute('aNameU', nameUAttr);
+        if (document.fonts?.status === 'loaded' || !document.fonts?.ready) {
+            fillNamePoints();
+            namePosAttr.needsUpdate = true;
+            nameUAttr.needsUpdate = true;
+        } else {
+            fillNamePoints();
+            namePosAttr.needsUpdate = true;
+            nameUAttr.needsUpdate = true;
+            document.fonts.ready.then(() => {
+                fillNamePoints();
+                namePosAttr.needsUpdate = true;
+                nameUAttr.needsUpdate = true;
+            });
+        }
 
         const placeholderTex = new THREE.DataTexture(new Float32Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.FloatType);
         placeholderTex.minFilter = THREE.NearestFilter;
         placeholderTex.magFilter = THREE.NearestFilter;
         placeholderTex.needsUpdate = true;
 
+        // Phase 24: Scrubbed section -> shape scroll map (#home dragon -> #about lion -> #services eagle -> #experience butterfly -> #skills/#projects solar -> #process sun -> #contact BP)
         let heroEndY = window.innerHeight * 0.7;
+        let worldDiag = 15.2;
         const textColBounds = new THREE.Vector2(0.32, 0.78);
-        const measureTextCol = () => {
+        let journeyAnchors = [];
+        let journeyStops = [];
+        const measureFreeCol = (box, vw, worldW, fallbackX) => {
+            if (!box || box.width < 60) return fallbackX;
+            const leftGap = box.left;
+            const rightGap = vw - box.right;
+            const px = rightGap >= leftGap ? (box.right + rightGap * 0.5) : (leftGap * 0.5);
+            const rawX = (px / vw - 0.5) * worldW;
+            return Math.max(-worldW * 0.36, Math.min(worldW * 0.36, rawX));
+        };
+        const measureJourney = () => {
             const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const sy = window.scrollY;
+            const fovRad = (45 * Math.PI) / 180;
+            const worldH = 2 * Math.tan(fovRad * 0.5) * 9;
+            const worldW = worldH * (vw / vh);
+            worldDiag = Math.hypot(worldW, worldH);
+            const xScale = Math.min(1.05, camera.aspect / 1.7);
+            const compact = isCompactMode();
+
             const homeEl = document.getElementById('home');
-            heroEndY = homeEl ? homeEl.offsetHeight * 0.65 : window.innerHeight * 0.65;
+            heroEndY = homeEl ? homeEl.offsetHeight * 0.65 : vh * 0.65;
             const bodyCol = document.querySelector('#about .section-body, .section-body');
             if (bodyCol) {
                 const br = bodyCol.getBoundingClientRect();
@@ -1236,9 +1355,95 @@
                     );
                 }
             }
+
+            const topOf = (el) => (el ? el.getBoundingClientRect().top + sy : 0);
+            const aboutEl = document.getElementById('about');
+            const servicesEl = document.getElementById('services');
+            const expEl = document.getElementById('experience');
+            const skillsEl = document.getElementById('skills');
+            const projectsEl = document.getElementById('projects');
+            const processEl = document.getElementById('process');
+            const contactEl = document.getElementById('contact');
+
+            const aboutBox = aboutEl?.querySelector('.section-body')?.getBoundingClientRect();
+            const servBox = servicesEl?.querySelector('.services-grid, .section-body')?.getBoundingClientRect();
+            const expBox = expEl?.querySelector('.timeline')?.getBoundingClientRect();
+            const contactBox = contactEl?.querySelector('.contact-form')?.getBoundingClientRect();
+
+            journeyStops = compact
+                ? [
+                    { x: 0.55, y: 1.35, z: 0, scale: 2.8 },
+                    { x: 0.35, y: 0.1, z: 0, scale: 2.6 },
+                    { x: 0.35, y: 0.1, z: 0, scale: 2.6 },
+                    { x: 0.35, y: 0.1, z: 0, scale: 2.6 },
+                    { x: 0.0, y: 0.15, z: 0, scale: 2.7 },
+                    { x: 0.0, y: 0.15, z: 0, scale: 2.9 },
+                    { x: 0.0, y: 0.1, z: 0, scale: 2.1 },
+                ]
+                : [
+                    { x: 3.35 * xScale, y: -0.05, z: 0, scale: 4.05 }, // 0 dragon (#home)
+                    { x: measureFreeCol(aboutBox, vw, worldW, 3.25 * xScale), y: 0.05, z: 0, scale: 3.85 }, // 1 lion (#about)
+                    { x: measureFreeCol(servBox, vw, worldW, 3.2 * xScale), y: 0.10, z: 0, scale: 3.80 },  // 2 eagle (#services)
+                    { x: measureFreeCol(expBox, vw, worldW, 3.15 * xScale), y: 0.05, z: 0, scale: 3.70 },   // 3 butterfly (#experience)
+                    { x: 2.95 * xScale, y: 0.12, z: 0, scale: 3.95 }, // 4 solar (#skills + #projects)
+                    { x: -3.20 * xScale, y: -0.95, z: 0, scale: 4.80 }, // 5 star collapse below #process header
+                    { x: -2.45 * xScale, y: -1.45, z: 0, scale: 2.15 }, // 6 BP (#contact) clean below contact links
+                ];
+
+            const aY = aboutEl ? Math.max(vh * 0.85, topOf(aboutEl) - vh * 0.20) : vh;
+            const aHold = aY + Math.max(vh * 0.35, (aboutEl?.offsetHeight || vh) * 0.40);
+            const sY = servicesEl ? Math.max(aHold + 160, topOf(servicesEl) - vh * 0.22) : aHold + vh * 0.8;
+            const sHold = sY + Math.max(vh * 0.30, (servicesEl?.offsetHeight || vh) * 0.35);
+            const eY = expEl ? Math.max(sHold + 160, topOf(expEl) - vh * 0.22) : sHold + vh * 0.8;
+            const eHold = eY + Math.max(vh * 0.30, (expEl?.offsetHeight || vh) * 0.38);
+            const skY = skillsEl ? Math.max(eHold + 160, topOf(skillsEl) - vh * 0.22) : eHold + vh * 0.8;
+            const projEnd = projectsST ? Math.max(skY + 200, projectsST.end) : (projectsEl ? topOf(projectsEl) + Math.max(vh, projectsEl.offsetHeight) : skY + vh * 1.4);
+            const prY = processEl ? Math.max(projEnd + 120, topOf(processEl) - vh * 0.12) : projEnd + vh * 0.6;
+            const prHold = prY + vh * 0.7;
+            const cY = contactEl ? Math.max(prHold + 180, topOf(contactEl) - vh * 0.18) : prHold + vh * 0.8;
+
+            journeyAnchors = [
+                { sy: 0, t: 0 },
+                { sy: heroEndY * 0.32, t: 0 },
+                { sy: aY, t: 1 },
+                { sy: aHold, t: 1 },
+                { sy: sY, t: 2 },
+                { sy: sHold, t: 2 },
+                { sy: eY, t: 3 },
+                { sy: eHold, t: 3 },
+                { sy: skY, t: 4 },
+                { sy: projEnd, t: 4 },
+                { sy: prY, t: 5 },
+                { sy: prHold, t: 5 },
+                { sy: cY, t: 6 },
+            ];
         };
-        scene3d.buildWaypoints = measureTextCol;
-        measureTextCol();
+        const evalJourneyTarget = (sy) => {
+            if (!journeyAnchors.length) return 0;
+            if (sy <= journeyAnchors[0].sy) return journeyAnchors[0].t;
+            for (let i = 0; i < journeyAnchors.length - 1; i++) {
+                const a = journeyAnchors[i];
+                const b = journeyAnchors[i + 1];
+                if (sy <= b.sy) {
+                    const span = Math.max(1, b.sy - a.sy);
+                    return a.t + ((sy - a.sy) / span) * (b.t - a.t);
+                }
+            }
+            return journeyAnchors[journeyAnchors.length - 1].t;
+        };
+        const smoothDampScalar = (cur, target, velObj, smoothTime, dt) => {
+            const omega = 2 / Math.max(0.001, smoothTime);
+            const x = omega * dt;
+            const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+            const ch = cur - target;
+            const tmp = (velObj.v + omega * ch) * dt;
+            velObj.v = (velObj.v - omega * tmp) * exp;
+            return target + (ch + tmp) * exp;
+        };
+        let curJourneyT = 0;
+        const journeyVel = { v: 0 };
+        scene3d.buildWaypoints = measureJourney;
+        measureJourney();
 
         const morphTestMode = new URLSearchParams(window.location.search).has('morphTest');
         const uniforms = {
@@ -1251,8 +1456,11 @@
             uFrom: { value: 0 },
             uTo: { value: 0 },
             uMorph: { value: 0 },
-            uShapeScale: { value: morphTestMode ? 4.3 : (isCompactMode() ? 2.9 : 4.2) },
-            uShapePos: { value: morphTestMode ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(isCompactMode() ? 0.55 : 2.95, isCompactMode() ? 1.35 : 0.05, 0) },
+            uCollapse: { value: 0 },
+            uWrite: { value: 1 },
+            uWriteFade: { value: 0 },
+            uShapeScale: { value: morphTestMode ? 4.3 : (journeyStops[0]?.scale || 4.05) },
+            uShapePos: { value: morphTestMode ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(journeyStops[0]?.x || 3.25, journeyStops[0]?.y || -0.05, 0) },
             uShapeRot: { value: new THREE.Vector2(0, 0) },
             uBurst: { value: 0 },
             uTime: { value: 0 },
@@ -1281,6 +1489,8 @@
             vertexShader: /* glsl */`
                 attribute vec2 aIndex;
                 attribute float aRand;
+                attribute vec3 aName;
+                attribute float aNameU;
                 uniform sampler2D uPosTex;
                 uniform sampler2D uNormTex;
                 uniform float uTexW;
@@ -1290,6 +1500,9 @@
                 uniform float uFrom;
                 uniform float uTo;
                 uniform float uMorph;
+                uniform float uCollapse;
+                uniform float uWrite;
+                uniform float uWriteFade;
                 uniform float uShapeScale;
                 uniform vec3 uShapePos;
                 uniform vec2 uShapeRot;
@@ -1412,19 +1625,24 @@
                         n.xz = rot2(n.xz, bAng);
                         p += vec3(cos(uTime * 1.9) * 0.035, sin(uTime * 3.2) * 0.045, sin(uTime * 2.4) * 0.025) * uAnimRate;
                     } else if (sid == 4) {
-                        // Solar system: planets orbit at differing speeds along 12 deg tilted disk + sun pulse + ring spin
+                        // Solar system: planets orbit at differing speeds along 12 deg tilted disk + sun pulse + #process collapse spiral
                         float orbId = floor(orbInfo);
+                        vec3 orbAxis = vec3(0.0, 0.978148, 0.207912);
                         if (orbId < 0.5) {
-                            p *= 1.0 + 0.045 * sin(uTime * 2.6) * uAnimRate;
+                            p *= 1.0 + 0.045 * sin(uTime * 2.6) * uAnimRate + 0.35 * uCollapse;
                         } else {
-                            vec3 orbAxis = vec3(0.0, 0.978148, 0.207912);
                             float spd = (orbId > 6.5 ? 0.22 : (1.55 / (0.35 + orbId * 0.42))) * uAnimRate;
-                            float ang = uTime * spd;
+                            float ang = uTime * spd + uCollapse * (1.8 + orbId * 0.55);
                             p = rotAxis(p, orbAxis, ang);
                             n = rotAxis(n, orbAxis, ang);
+                            p *= 1.0 - uCollapse * 0.92;
                             if (abs(orbId - 5.0) < 0.25 && tone < 0.5) {
                                 aMul *= 0.92 + 0.08 * sin(uTime * 4.0 + aRand * 18.0);
                             }
+                        }
+                        if (uCollapse > 0.001) {
+                            tone = mix(tone, 0.0, uCollapse);
+                            aMul *= 1.0 + uCollapse * 0.7;
                         }
                     } else {
                         // BP monogram: gentle alpha shimmer
@@ -1483,6 +1701,23 @@
                     float gather = clamp(uTexReady * (1.0 - uIntro * (0.65 + 0.35 * aRand)), 0.0, 1.0);
                     p = mix(scatterP, p, gather);
 
+                    // Phase 24: Dragon mouth breath stream writes "Bharath Parthipan" left-to-right on first visit
+                    float breathFlame = 0.0;
+                    float writeGlow = 0.0;
+                    if (aNameU >= 0.0 && uWriteFade > 0.001) {
+                        float rel = clamp((uWrite - aNameU) / 0.14, 0.0, 1.0);
+                        if (rel > 0.0) {
+                            float travel = smoothstep(0.0, 0.55, rel);
+                            vec3 mouthP = uShapePos + vec3(0.075, 0.195, 0.05) * uShapeScale;
+                            vec3 targetName = aName + vec3(0.0, 0.0, sin(uTime * 1.6 + aRand * 18.0) * 0.03);
+                            vec3 arcPt = mix(mouthP, targetName, travel) + vec3(0.0, sin(3.14159265 * travel) * 0.65, sin(3.14159265 * travel) * 1.05);
+                            float wMix = smoothstep(0.0, 0.08, rel) * uWriteFade;
+                            p = mix(p, arcPt, wMix);
+                            breathFlame = (1.0 - travel) * uWriteFade;
+                            writeGlow = wMix;
+                        }
+                    }
+
                     // Cursor repel scaled to shape size
                     vec3 away = p - uMouse;
                     float repelR = 1.35 + uShapeScale * 0.18;
@@ -1500,9 +1735,11 @@
                     vec4 mv = modelViewMatrix * vec4(p, 1.0);
                     gl_Position = projectionMatrix * mv;
 
+                    float camDist = max(0.01, -mv.z);
+                    float camFade = smoothstep(0.45, 2.35, camDist);
                     float edgeBoost = tone < 0.5 ? 1.18 : (tone < 1.5 ? 0.96 : 0.78);
                     float ptScale = mix(1.0, 1.22, uLightMode) * edgeBoost;
-                    gl_PointSize = clamp(uSize * ptScale * (9.0 / max(1.0, -mv.z)), 1.0, uSize * 4.5);
+                    gl_PointSize = clamp(uSize * ptScale * (9.0 / max(2.2, camDist)), 1.0, uSize * 3.8);
 
                     // Texture normal key light + Fresnel accent rim
                     vec3 viewDir = normalize(cameraPosition - p);
@@ -1515,15 +1752,15 @@
                     vec3 baseCol = tone < 0.5 ? cEdge : (tone < 1.5 ? cMid : cBack);
                     float isEdgeF = 1.0 - smoothstep(0.0, 0.75, tone);
                     vColor = mix(baseCol * lit + uC0 * rim, uC0 * (1.05 + rim * 0.5), isEdgeF * 0.75);
-                    vColor = mix(vColor, uC0, clamp(wave * 1.6, 0.0, 1.0));
+                    vColor = mix(vColor, uC0 * 1.25, max(clamp(wave * 1.6, 0.0, 1.0), max(breathFlame, writeGlow * 0.85)));
 
-                    float baseA = (tone < 0.5 ? 0.94 : (tone < 1.5 ? 0.72 : 0.54)) + wave * 0.65;
+                    float baseA = (tone < 0.5 ? 0.94 : (tone < 1.5 ? 0.72 : 0.54)) + wave * 0.65 + breathFlame * 0.25 + writeGlow * 0.3;
                     float backFade = dot(baseN, viewDir) < 0.0 && tone >= 0.5 ? 0.78 : 1.0;
-                    vAlpha = baseA * backFade * aMul * uTexReady * mix(1.0, 1.18, uLightMode);
+                    vAlpha = baseA * backFade * aMul * uTexReady * camFade * mix(1.0, 1.18, uLightMode);
 
                     float screenX = (gl_Position.x / max(gl_Position.w, 0.001)) * 0.5 + 0.5;
                     float inTextCol = step(uTextCol.x, screenX) * step(screenX, uTextCol.y);
-                    vAlpha *= mix(1.0, 0.35, inTextCol * uJourneyMix);
+                    vAlpha *= mix(1.0, 0.35, inTextCol * uJourneyMix * (1.0 - writeGlow));
                 }
             `,
             fragmentShader: /* glsl */`
@@ -1695,11 +1932,13 @@
             }
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
-            measureTextCol();
-            if (!morphTestMode) {
-                const compact = isCompactMode();
-                uniforms.uShapeScale.value = compact ? 2.9 : 4.2;
-                uniforms.uShapePos.value.set(compact ? 0.55 : 2.95, compact ? 1.35 : 0.05, 0);
+            measureJourney();
+            fillNamePoints();
+            namePosAttr.needsUpdate = true;
+            nameUAttr.needsUpdate = true;
+            if (!morphTestMode && journeyStops[0]) {
+                uniforms.uShapeScale.value = journeyStops[0].scale;
+                uniforms.uShapePos.value.set(journeyStops[0].x, journeyStops[0].y, journeyStops[0].z);
             }
             if (reduceMotion) render(0);
         }
@@ -1724,6 +1963,8 @@
             }
             uniforms.uTime.value = t;
             uniforms.uIntro.value = scene3d.intro;
+            uniforms.uWrite.value = scene3d.write;
+            uniforms.uWriteFade.value = reduceMotion || morphTestMode ? 0 : scene3d.writeFade;
             uniforms.uAnimRate.value = reduceMotion ? 0 : (root.classList.contains('perf-low') ? 0.5 : 1);
             uniforms.uCurlAmp.value = (reduceMotion || governorCurlOff || root.classList.contains('perf-low')) ? 0 : 1;
 
@@ -1735,6 +1976,7 @@
 
             if (morphTestMode) {
                 uniforms.uIntro.value = 0;
+                uniforms.uCollapse.value = 0;
                 const cycle = t / 3.0;
                 const cur = Math.floor(cycle) % 6;
                 const next = (cur + 1) % 6;
@@ -1743,12 +1985,76 @@
                 uniforms.uFrom.value = cur;
                 uniforms.uTo.value = next;
                 uniforms.uMorph.value = m;
+                uniforms.uBurst.value = Math.sin(Math.PI * m);
                 uniforms.uShapePos.value.set(0, 0, 0);
                 uniforms.uShapeScale.value = 4.3;
                 uniforms.uShapeRot.value.set(Math.sin(t * 0.65) * 0.22, Math.cos(t * 0.5) * 0.08);
                 window.__morphTestState = { from: cur, to: next, morph: +m.toFixed(3), texReady: +uniforms.uTexReady.value.toFixed(2), shapeLibReady: !!scene3d.shapeLib };
             } else {
-                const yawTarget = (pointer.x * 0.24 + tilt.x * 0.28);
+                const targetT = evalJourneyTarget(sy);
+                curJourneyT = (dt > 0 && !reduceMotion)
+                    ? smoothDampScalar(curJourneyT, targetT, journeyVel, 0.25, dt)
+                    : targetT;
+
+                const seg = Math.min(5, Math.max(0, Math.floor(curJourneyT)));
+                const m = Math.max(0, Math.min(1, curJourneyT - seg));
+                const stopA = journeyStops[seg] || { x: 3.3, y: 0, z: 0, scale: 4 };
+                const stopB = journeyStops[Math.min(6, seg + 1)] || stopA;
+                const compact = isCompactMode();
+
+                if (seg <= 3) {
+                    const bell = Math.sin(Math.PI * m);
+                    const rushZ = bell * (compact ? 3.2 : 4.8);
+                    const centerKeep = 1.0 - bell * 0.88;
+                    const coverScale = bell * (compact ? 4.5 : Math.max(10.5, worldDiag * 0.72));
+                    uniforms.uFrom.value = seg;
+                    uniforms.uTo.value = seg + 1;
+                    uniforms.uMorph.value = m;
+                    uniforms.uCollapse.value = 0;
+                    uniforms.uBurst.value = bell;
+                    uniforms.uShapePos.value.set(
+                        (stopA.x + (stopB.x - stopA.x) * m) * centerKeep,
+                        (stopA.y + (stopB.y - stopA.y) * m) * (1.0 - bell * 0.85),
+                        rushZ
+                    );
+                    uniforms.uShapeScale.value = stopA.scale + (stopB.scale - stopA.scale) * m + coverScale;
+                } else if (seg === 4) {
+                    const pProg = scene3d.projectProg || 0;
+                    const projMix = m < 0.05 ? (Math.min(1, pProg * 6) * Math.min(1, (1 - pProg) * 6)) : 0;
+                    uniforms.uFrom.value = 4;
+                    uniforms.uTo.value = 4;
+                    uniforms.uMorph.value = 0;
+                    uniforms.uCollapse.value = m;
+                    uniforms.uBurst.value = 0;
+                    const baseX = stopA.x + (stopB.x - stopA.x) * m;
+                    const baseY = stopA.y + (stopB.y - stopA.y) * m;
+                    const baseS = stopA.scale + (stopB.scale - stopA.scale) * m;
+                    uniforms.uShapePos.value.set(
+                        baseX + (0.0 - baseX) * projMix,
+                        baseY + (2.05 - baseY) * projMix,
+                        0
+                    );
+                    uniforms.uShapeScale.value = baseS + ((compact ? 2.4 : 2.95) - baseS) * projMix;
+                } else {
+                    const bell = Math.sin(Math.PI * m);
+                    const rushZ = bell * (compact ? 3.2 : 4.8);
+                    const centerKeep = 1.0 - bell * 0.88;
+                    const coverScale = bell * (compact ? 4.5 : Math.max(10.5, worldDiag * 0.72));
+                    uniforms.uFrom.value = 4;
+                    uniforms.uTo.value = 5;
+                    uniforms.uMorph.value = m;
+                    uniforms.uCollapse.value = Math.max(0, 1.0 - m * 1.8);
+                    uniforms.uBurst.value = bell;
+                    uniforms.uShapePos.value.set(
+                        (stopA.x + (stopB.x - stopA.x) * m) * centerKeep,
+                        (stopA.y + (stopB.y - stopA.y) * m) * (1.0 - bell * 0.85),
+                        rushZ
+                    );
+                    uniforms.uShapeScale.value = stopA.scale + (stopB.scale - stopA.scale) * m + coverScale;
+                }
+
+                const projSpin = Math.abs(curJourneyT - 4.0) < 0.75 ? (scene3d.projectProg - 0.5) * 0.42 : 0;
+                const yawTarget = (pointer.x * 0.22 + tilt.x * 0.26) + projSpin;
                 const pitchTarget = (pointer.y * 0.14 + tilt.y * 0.18);
                 const maxAngle = 0.436; // +/- 25 deg cap for 2.5D silhouettes
                 uniforms.uShapeRot.value.set(
@@ -2260,9 +2566,9 @@
             if (morphTestMode) {
                 buildShapeLibrary();
             } else if ('requestIdleCallback' in window) {
-                requestIdleCallback(() => { buildShapeLibrary(); }, { timeout: 400 });
+                requestIdleCallback(() => { buildShapeLibrary(); }, { timeout: 120 });
             } else {
-                setTimeout(() => { buildShapeLibrary(); }, 60);
+                setTimeout(() => { buildShapeLibrary(); }, 10);
             }
         };
         scheduleShapeBuild();
