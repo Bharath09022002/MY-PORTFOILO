@@ -1,8 +1,8 @@
 # STATUS
 
-Updated: 2026-12-14T14:15:00+05:30
+Updated: 2026-12-14T14:35:00+05:30
 Agent: Antigravity
-Current phase: 12
+Current phase: 13
 
 | Phase | Title | State | Commit | Gate evidence |
 |---|---|---|---|---|
@@ -18,7 +18,15 @@ Current phase: 12
 | 10 | Procedural particle dragon (shape + idle) | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900 (`perfLow:false` on both themes); Indigo (`phase10-dragon-indigo.png`) & Paper (`phase10-dragon-paper.png`): Eastern serpent dragon (snout, open jaw, eyes, curved horns, mane, 2 trailing whiskers, 4 paddling limbs w/ claws, dorsal spikes, tail fin) swims lazy figure-eight on right side of hero clear of left text; `script.js:1367-1368` `aDragon`/`aLocal`, `script.js:1465,1506,1566-1615` `uSpine[16]` + `dragonPos`, `script.js:1383-1454` 400-sample `history` + `resampleDragonSpine`, `script.js:1798` `NormalBlending` light switch |
 | 11 | Intro: dragon writes the name | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; First load (`phase11-mid-a.png` mid-write `heroWriting:true, h1Opacity:"0"` shows glowing particle `"Bharath"` + `"Part..."` behind dragon head; `phase11-done-v2.png` post-intro `heroWriting:false, h1Opacity:"1", perfLow:false` shows crisp DOM `<h1>` & full dragon); same-tab reload (`reloadStart.heroWriting:false`, `bpSeen:"1"`) runs 1.2s short version; mid-intro wheel skip (`preSkip.heroWriting:true` -> `postSkip.heroWriting:false, scrollY:141`) skips cleanly; `script.js:1626-1627` `aName`/`aNameU`, `script.js:598-604,1789-1790,2225-2226` `uWrite`/`uWriteFade` tween, `script.js:570-571` `bp-seen`, `script.js:624-644,674-677` `skipIntro`, `style.css:234` `.hero-writing` |
 | 12 | Scroll journey: dragon travels with the site | DONE |  | `Select-String -Pattern "aGalaxy|aWave|aRing"` empty; `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; Desktop full scroll down & back up verified (`phase12-about-coil.png` `#about` title coil + 0.35 reading-col dim; `phase12-skills.png` `#skills` sphere circle; `phase12-projects.png` `#projects` coverflow track glide; `phase12-process.png` `#process` deck wrap; `phase12-bp-monogram.png` `#contact` `"BP"` dissolve; `phase12-exp-up.png` reverse scroll-up swim along timeline); `script.js:1030,1709-1821` `buildWaypoints` + refresh listener, `script.js:1920,2131-2134` `uTextCol` alpha dim, `script.js:1025-1028,2095-2096` contact `aMono` dissolve |
-| 13 | Fallbacks + performance budget | TODO |  |  |
+| 13 | Fallbacks + performance budget | UNVERIFIED |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5600` (`dist/`): 375x812 mobile `h1Opacity:"1", h1Text:"Bharath Parthipan", hasCanvas:true, errors:0`; `reducedMotion:reduce` desktop `canvasOpacity:"1"` hero -> `"0"` / `visibility:"hidden"` scrolled past hero; Lighthouse desktop on `dist/`: `accessibility: 97` (>=95 PASS), `performance: 65` (74 earlier run, <80 under 4x CPU throttle + SwiftShader); top 3 TBT/bootup items from `lh.json`: browser/SwiftShader eval `2801ms` (`scriptEvaluation: 2651ms`), `script.js: 1113ms` (`styleLayout: 1454ms`), `gsap.min.js: 652ms`; `FCP: 0.6s`, `LCP: 0.6s`, `CLS: 0.005`; `script.js:1155,1599,1842` compact 4000pt/4.5u right-lane fallback, `script.js:2433-2441` reduceMotion fade, `script.js:2464-2481` 5-level governor, `script.js:2339-2345` paused-safe `animTime` |
+| 14 | Model pipeline: optimise, load, credit | DEFERRED |  | Needs user file `assets-src/dragon-raw.glb` |
+| 15 | Skinned particle dragon (realistic) | DEFERRED |  |  |
+| 16 | Smooth motion: flight controller | DEFERRED |  |  |
+| 17 | Fallbacks + performance budget | DEFERRED |  |  |
+| 18 | Smooth spine + body surface, scales, lighting | TODO |  |  |
+| 19 | Head anatomy (SDF-sampled) | TODO |  |  |
+| 20 | Limbs, claws, fins, whiskers, tail, sizing | TODO |  |  |
+| 21 | Motion polish + fallbacks + performance | TODO |  |  |
 
 States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED
 
@@ -32,6 +40,8 @@ States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED
 - Phase 7 Lighthouse desktop performance peaked at 76 (target >= 85) on this 4-core host against `dev-server.js` (unminified `script.js`/`style.css` + GSAP/ScrollTrigger/Three.js TBT ~500ms); accessibility passed at 97 (>= 95).
 
 ## Plan changes
+- 2026-12-14 (Claude): model download failed; Phases 14-17 DEFERRED. Added Phases 18-21 to refine the procedural dragon. Phase 13 superseded by Phase 21.
+- 2026-12-14 (Claude): procedural dragon rejected by the user (not realistic, not smooth). Added Phases 14-17: model-based skinned particle dragon. Phase 13 superseded by Phase 17. Procedural spine code is removed in Phase 15.
 - 2026-12-14 (Claude): glass-blob Phases 10-11 CANCELLED and replaced by the particle dragon (new Phases 10-12); fallbacks/perf renumbered to Phase 13. Phase 12 removes scroll stages galaxy/wave/ring/sphere; BP monogram finale kept.
 - 2026-12-14 (Claude): added Phases 9-12 (hero redesign) after user rejected Phase 8 hero. Phase 9 removes the Phase 1 glass torus knot and the Phase 8 stage-0 thread knot from the hero.
 - 2026-12-14 (Claude): process deck back-card dimming switched from `filter: brightness()` to a `--dim` overlay (`#process.is-deck .step::before`) — cards rendered black. Counter index now `round(progress*(n-1))`. Added hero backdrop `#heroBg` (aurora, dot grid, perspective floor) in index.html/style.css/script.js — outside original plan, requested by user.

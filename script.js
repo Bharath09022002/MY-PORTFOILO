@@ -1152,7 +1152,8 @@
 
         const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
         if (lowEnd) root.classList.add('perf-low');
-        const COUNT = small ? (lowEnd ? 1800 : 4500) : (lowEnd ? 2800 : 9000);
+        const isCompactMode = () => window.innerWidth < 1024 || root.classList.contains('perf-low');
+        const COUNT = (window.innerWidth < 1024 || lowEnd) ? 4000 : 9000;
         const basePos = new Float32Array(COUNT * 3);
         const mono = new Float32Array(COUNT * 3);
         const dragonAttr = new Float32Array(COUNT * 4);
@@ -1474,8 +1475,8 @@
                             const xEnd = (nctx.measureText(text.slice(0, ci + 1)).width / measW) * cw;
                             charBounds.push(xEnd);
                         }
-                        for (let py = 0; py < ch; py++) {
-                            for (let pxx = 0; pxx < cw; pxx++) {
+                        for (let py = 0; py < ch; py += 2) {
+                            for (let pxx = 0; pxx < cw; pxx += 2) {
                                 if (data[(py * cw + pxx) * 4 + 3] > 95) {
                                     let ci = charBounds.findIndex((bx) => pxx <= bx);
                                     if (ci < 0) ci = text.length - 1;
@@ -1494,7 +1495,7 @@
                     lineData.forEach((charBins) => {
                         charBins.forEach((bin) => {
                             if (!bin.length) return;
-                            const stride = Math.max(1, Math.floor(bin.length / 40));
+                            const stride = Math.max(1, Math.floor(bin.length / 22));
                             const anchors = [];
                             for (let bi = 0; bi < bin.length; bi += stride) anchors.push(bin[bi]);
                             anchors.sort((a, b) => a.x - b.x || b.y - a.y);
@@ -1572,7 +1573,16 @@
         geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
         geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
         geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
-        if (document.fonts?.ready) {
+        if (document.fonts?.status === 'loaded' || !document.fonts?.ready) {
+            fillMono();
+            monoAttr.needsUpdate = true;
+            fillNamePoints();
+            namePosAttr.needsUpdate = true;
+            nameUAttr.needsUpdate = true;
+        } else {
+            fillNamePoints();
+            namePosAttr.needsUpdate = true;
+            nameUAttr.needsUpdate = true;
             document.fonts.ready.then(() => {
                 fillMono();
                 monoAttr.needsUpdate = true;
@@ -1580,18 +1590,13 @@
                 namePosAttr.needsUpdate = true;
                 nameUAttr.needsUpdate = true;
             });
-        } else {
-            fillMono();
-            monoAttr.needsUpdate = true;
-            fillNamePoints();
-            namePosAttr.needsUpdate = true;
-            nameUAttr.needsUpdate = true;
         }
-        fillNamePoints();
 
         const DRAGON_SPINE_N = 16;
         const DRAGON_HIST_MAX = 400;
-        const DRAGON_LEN = 7.5;
+        let activeSpineCount = DRAGON_SPINE_N;
+        let governorLegsOff = false;
+        const baseDragonLen = () => (isCompactMode() ? 4.5 : 7.5);
         const dragonSpine = Array.from({ length: DRAGON_SPINE_N }, () => new THREE.Vector3());
         const dragon = {
             head: new THREE.Vector3(),
@@ -1602,6 +1607,13 @@
             spine: dragonSpine,
         };
         const figureEightAt = (t) => {
+            if (camera.aspect < 1) {
+                return {
+                    x: 0.72 + Math.sin(t * 0.6) * 0.78,
+                    y: 1.55 + Math.sin(t * 1.15) * 0.48,
+                    z: Math.cos(t * 0.6) * 0.45,
+                };
+            }
             const xScale = Math.min(1.05, camera.aspect / 1.7);
             const cx = 3.15 * xScale;
             return {
@@ -1610,19 +1622,20 @@
                 z: Math.cos(t * 0.55) * 0.85,
             };
         };
-        const resampleDragonSpine = (len = DRAGON_LEN) => {
+        const resampleDragonSpine = (len = baseDragonLen()) => {
             const count = dragon.histLen;
             if (count < 2) return;
+            const nPts = activeSpineCount;
             dragonSpine[0].copy(dragon.head);
-            const stepLen = len / (DRAGON_SPINE_N - 1);
+            const stepLen = len / (nPts - 1);
             let k = 1;
             let acc = 0;
             let prevP = dragon.head;
-            for (let step = 1; step < count && k < DRAGON_SPINE_N; step++) {
+            for (let step = 1; step < count && k < nPts; step++) {
                 const idx = (dragon.writeIdx - step + DRAGON_HIST_MAX) % DRAGON_HIST_MAX;
                 const curP = dragon.history[idx];
                 const seg = prevP.distanceTo(curP);
-                while (k < DRAGON_SPINE_N && acc + seg >= k * stepLen && seg > 0.0001) {
+                while (k < nPts && acc + seg >= k * stepLen && seg > 0.0001) {
                     const f = (k * stepLen - acc) / seg;
                     dragonSpine[k].copy(prevP).lerp(curP, f);
                     k++;
@@ -1630,9 +1643,12 @@
                 acc += seg;
                 prevP = curP;
             }
-            while (k < DRAGON_SPINE_N) {
+            while (k < nPts) {
                 dragonSpine[k].copy(prevP);
                 k++;
+            }
+            for (let extra = nPts; extra < DRAGON_SPINE_N; extra++) {
+                dragonSpine[extra].copy(dragonSpine[nPts - 1]);
             }
         };
         const dragonWriteAt = (w, idlePt) => {
@@ -1697,7 +1713,7 @@
         dragon.histLen = DRAGON_HIST_MAX;
         dragon.head.copy(dragon.history[dragon.writeIdx]);
         dragon.target.copy(dragon.head);
-        resampleDragonSpine(DRAGON_LEN);
+        resampleDragonSpine(baseDragonLen());
 
         // Phase 12: Section-based waypoint journey + scroll-up turn-around + velocity stretch
         let journeyWaypoints = [];
@@ -1818,10 +1834,19 @@
             journeyWaypoints = wps;
         };
         scene3d.buildWaypoints = buildWaypoints;
-        buildWaypoints();
+        if (window.scrollY > 20) buildWaypoints();
 
         const evalJourneyAt = (sy, t) => {
             const xScale = Math.min(1.05, camera.aspect / 1.7);
+            // Mobile (< 1024px) / perf-low: right-edge lane only (no waypoint weaving)
+            if (isCompactMode()) {
+                const laneX = camera.aspect < 1 ? 1.05 : 3.65 * xScale;
+                return {
+                    x: laneX + Math.sin(t * 0.75) * 0.22,
+                    y: (camera.aspect < 1 ? 0.5 : 0) + Math.sin(t * 1.05) * 1.15,
+                    z: Math.cos(t * 0.65) * 0.45,
+                };
+            }
             if (projectsRange && sy >= projectsRange.start && sy <= projectsRange.end) {
                 const p = (sy - projectsRange.start) / Math.max(1, projectsRange.end - projectsRange.start);
                 return {
@@ -1904,7 +1929,7 @@
             } else {
                 last.copy(dragon.head);
             }
-            const curLen = DRAGON_LEN * (1 + 0.4 * velNorm + 0.15 * scene3d.dash);
+            const curLen = baseDragonLen() * (1 + 0.4 * velNorm + 0.15 * scene3d.dash);
             resampleDragonSpine(curLen);
         };
 
@@ -1922,7 +1947,8 @@
             uSpin: { value: 0 },
             uOpacity: { value: 1 },
             uLightMode: { value: 0 },
-            uLegAnim: { value: 1 },
+            uLegAnim: { value: reduceMotion || isCompactMode() ? 0 : 1 },
+            uSpineMax: { value: DRAGON_SPINE_N - 1 },
             uSpine: { value: dragonSpine },
             uSize: { value: (small ? 3.4 : 3.0) * dpr },
             uC0: { value: new THREE.Color() },
@@ -1969,6 +1995,7 @@
                 uniform float uSize;
                 uniform float uLightMode;
                 uniform float uLegAnim;
+                uniform float uSpineMax;
                 uniform vec3 uSpine[16];
                 varying vec3 vColor;
                 varying float vAlpha;
@@ -2001,13 +2028,14 @@
                 }
 
                 vec3 evalSpineCR(float u) {
-                    float s = clamp(u, 0.0, 0.9999) * 15.0;
+                    float s = clamp(u, 0.0, 0.9999) * uSpineMax;
+                    int maxIdx = int(uSpineMax + 0.5);
                     int i = int(floor(s));
                     float f = fract(s);
                     vec3 p0 = getSpine(i - 1 < 0 ? 0 : i - 1);
                     vec3 p1 = getSpine(i);
-                    vec3 p2 = getSpine(i + 1 > 15 ? 15 : i + 1);
-                    vec3 p3 = getSpine(i + 2 > 15 ? 15 : i + 2);
+                    vec3 p2 = getSpine(i + 1 > maxIdx ? maxIdx : i + 1);
+                    vec3 p3 = getSpine(i + 2 > maxIdx ? maxIdx : i + 2);
                     float t0 = 0.0;
                     float t1 = max(sqrt(length(p1 - p0)), 0.001);
                     float t2 = t1 + max(sqrt(length(p2 - p1)), 0.001);
@@ -2159,16 +2187,7 @@
         let dropComposer = false;
         let activeDpr = dpr;
         const initEnhancements = async () => {
-            if (small || root.classList.contains('perf-low') || reduceMotion) return;
-            try {
-                const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
-                const pmrem = new THREE.PMREMGenerator(renderer);
-                scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-                pmrem.dispose();
-            } catch (err) { /* RoomEnvironment optional; particle scene still runs */ }
-            await yieldFrame();
-
-            if (small || root.classList.contains('perf-low') || dropComposer || reduceMotion) return;
+            if (isCompactMode() || dropComposer || reduceMotion) return;
             try {
                 const [
                     { EffectComposer },
@@ -2317,10 +2336,13 @@
 
         let spin = 0;
         let lastT = 0;
+        let animTime = 0;
         function render(time) {
-            const t = time * 0.001;
-            const dt = Math.min(0.05, Math.max(0, t - lastT));
-            lastT = t;
+            const rawT = time * 0.001;
+            const dt = lastT === 0 ? 0 : Math.min(0.05, Math.max(0, rawT - lastT));
+            lastT = rawT;
+            animTime += dt;
+            const t = animTime;
 
             pointer.x += (pointer.tx - pointer.x) * 0.05;
             pointer.y += (pointer.ty - pointer.y) * 0.05;
@@ -2328,6 +2350,7 @@
             tilt.y += (tilt.ty - tilt.y) * 0.06;
 
             const stage = scene3d.stage;
+            uniforms.uLegAnim.value = (!reduceMotion && !isCompactMode() && !governorLegsOff) ? 1 : 0;
             if (!reduceMotion && dt > 0) updateDragon(t, dt);
             uniforms.uTime.value = t;
             uniforms.uRippleTime.value = ripplePhase;
@@ -2346,11 +2369,12 @@
             uniforms.uOpacity.value = 1;
 
             const aspect = camera.aspect;
+            const narrow = aspect < 1;
             const stageMix = Math.min(1, stage);
             const xFactor = Math.min(1, aspect / 1.6);
             group.position.x = scene3d.x * xFactor * stageMix;
-            group.position.y = scene3d.y * stageMix;
-            group.scale.setScalar((1 - stageMix) + stageMix * scene3d.scale);
+            group.position.y = scene3d.y * stageMix + (narrow ? 2.8 * stageMix : 0);
+            group.scale.setScalar((1 - stageMix) + stageMix * scene3d.scale * (narrow ? 0.72 : 1));
 
             spin += dt * 0.12;
             uniforms.uSpin.value = spin;
@@ -2400,12 +2424,23 @@
             sfx('shock');
         });
 
+        await yieldFrame();
         sceneReady = true;
         render(reduceMotion ? 0 : performance.now());
         scene3d.ready = true;
         if (scene3d.onReady) scene3d.onReady();
-        if (reduceMotion) return;
-        // FPS governor: if rolling avg frame time > 22ms for 2s, drop composer -> halve pixel ratio -> hide knot
+        if (reduceMotion) {
+            const syncReduceFade = () => {
+                const hh = document.getElementById('home')?.offsetHeight || window.innerHeight;
+                const a = Math.max(0, Math.min(1, 1 - window.scrollY / (hh * 0.75)));
+                canvas.style.opacity = a.toFixed(3);
+                canvas.style.visibility = a <= 0.01 ? 'hidden' : 'visible';
+            };
+            window.addEventListener('scroll', syncReduceFade, { passive: true });
+            syncReduceFade();
+            return;
+        }
+        // FPS governor: whisker/leg anim off -> 12 spine pts -> drop composer -> halve pixel ratio -> perf-low
         let frames = 0;
         let slowTime = 0;
         let level = 0;
@@ -2418,6 +2453,7 @@
             if (document.hidden || !canvasVisible) return;
             const now = performance.now();
             const ft = now - prev;
+            if (root.classList.contains('perf-low') && ft < 30) return;
             prev = now;
             render(now);
             frames++;
@@ -2425,17 +2461,25 @@
             const avg = slowTime / frames;
             const severe = frames >= 6 && avg > 55;
             if (severe || (slowTime >= 2000 && frames >= 10)) {
-                if ((severe || avg > 22) && level < 3) {
+                if ((severe || avg > 22) && level < 5) {
                     level++;
-                    if (level === 1 && !composer) level++;
                     if (level === 1) {
-                        dropComposer = true;
+                        governorLegsOff = true;
+                        uniforms.uLegAnim.value = 0;
                     } else if (level === 2) {
+                        activeSpineCount = 12;
+                        uniforms.uSpineMax.value = 11;
+                        resampleDragonSpine(baseDragonLen());
+                    } else if (level === 3) {
+                        if (!composer) level++;
+                        else dropComposer = true;
+                    }
+                    if (level === 4) {
                         activeDpr = Math.max(1, activeDpr * 0.5);
                         renderer.setPixelRatio(activeDpr);
                         renderer.setSize(window.innerWidth, window.innerHeight, false);
                         uniforms.uSize.value = (small ? 3.4 : 3.0) * activeDpr;
-                    } else {
+                    } else if (level >= 5) {
                         root.classList.add('perf-low');
                         geometry.setDrawRange(0, Math.floor(COUNT * 0.55));
                     }
@@ -2454,7 +2498,9 @@
             if (shouldRun === loopActive) return;
             loopActive = shouldRun;
             if (shouldRun) {
-                prev = performance.now();
+                const now = performance.now();
+                prev = now;
+                lastT = now * 0.001;
                 if (hasGsap) gsap.ticker.add(tick);
                 else rafId = requestAnimationFrame(loop);
             } else {
@@ -3486,7 +3532,7 @@
     initLinks();
     initExtras();
     initMotion();
-    setTimeout(() => initScene(), 0);
+    setTimeout(() => initScene(), 150);
     const onNear = (el, fn) => {
         if (!el || !('IntersectionObserver' in window)) { fn(); return; }
         const io = new IntersectionObserver(([e]) => {
@@ -3506,5 +3552,5 @@
         initTerminal();
         initCursor();
         initChat();
-    }, 120);
+    }, 500);
 })();
