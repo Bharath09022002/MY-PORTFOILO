@@ -935,10 +935,14 @@
             });
         }
 
-        // 13. Scene: ring -> sphere beside the contact form
+        // 13. Scene: ring -> sphere -> "BP" monogram beside the contact form
         gsap.fromTo(scene3d, { stage: 3, x: 0, scale: 1, camZ: 10 }, {
             stage: 4, x: 2.6, scale: 0.7, camZ: 9, ease: 'none', immediateRender: false,
-            scrollTrigger: { trigger: '#contact', start: 'top 85%', end: 'top 20%', scrub: 1.2 },
+            scrollTrigger: { trigger: '#contact', start: 'top bottom', end: 'top 55%', scrub: 1.2 },
+        });
+        gsap.fromTo(scene3d, { stage: 4, x: 2.6, scale: 0.7, camZ: 9 }, {
+            stage: 5, x: 2.3, scale: 0.88, camZ: 9, ease: 'none', immediateRender: false,
+            scrollTrigger: { trigger: '#contact', start: 'top 55%', end: 'top 18%', scrub: 1.2 },
         });
 
         // 14. Contact headline letters rise
@@ -1061,14 +1065,52 @@
 
         const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
         if (lowEnd) root.classList.add('perf-low');
+        if (document.fonts?.ready) {
+            await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+        }
         const COUNT = small ? (lowEnd ? 3500 : 5000) : (lowEnd ? 7000 : 11000);
         const sphere = new Float32Array(COUNT * 3);
         const galaxy = new Float32Array(COUNT * 3);
         const wave = new Float32Array(COUNT * 3);
         const ring = new Float32Array(COUNT * 3);
+        const mono = new Float32Array(COUNT * 3);
         const scatter = new Float32Array(COUNT * 3);
         const rand = new Float32Array(COUNT);
         const tones = new Float32Array(COUNT);
+
+        // Sample "BP" monogram pixels from an offscreen 2D canvas
+        const monoHits = [];
+        {
+            const mc = document.createElement('canvas');
+            mc.width = 240;
+            mc.height = 130;
+            const mctx = mc.getContext('2d');
+            if (mctx) {
+                mctx.fillStyle = '#fff';
+                mctx.textAlign = 'center';
+                mctx.textBaseline = 'middle';
+                mctx.font = '800 96px "Bricolage Grotesque", sans-serif';
+                mctx.fillText('BP', mc.width / 2, mc.height / 2 + 4);
+                const px = mctx.getImageData(0, 0, mc.width, mc.height).data;
+                for (let py = 0; py < mc.height; py++) {
+                    for (let pxx = 0; pxx < mc.width; pxx++) {
+                        if (px[(py * mc.width + pxx) * 4 + 3] > 110) {
+                            monoHits.push([
+                                (pxx / mc.width - 0.5) * 5.2,
+                                -(py / mc.height - 0.5) * 2.85,
+                            ]);
+                        }
+                    }
+                }
+                for (let k = monoHits.length - 1; k > 0; k--) {
+                    const j = Math.floor(Math.random() * (k + 1));
+                    const tmp = monoHits[k];
+                    monoHits[k] = monoHits[j];
+                    monoHits[j] = tmp;
+                }
+            }
+        }
+        const monoLimit = Math.min(monoHits.length, Math.floor(COUNT * 0.78));
 
         const golden = Math.PI * (3 - Math.sqrt(5));
         const gridSide = Math.ceil(Math.sqrt(COUNT));
@@ -1116,6 +1158,19 @@
             scatter[i3 + 1] = (Math.random() - 0.5) * 16;
             scatter[i3 + 2] = (Math.random() - 0.5) * 14;
 
+            // Finale "BP" monogram + ambient dust for extra points
+            if (i < monoLimit) {
+                mono[i3] = monoHits[i][0] + (Math.random() - 0.5) * 0.03;
+                mono[i3 + 1] = monoHits[i][1] + (Math.random() - 0.5) * 0.03;
+                mono[i3 + 2] = (Math.random() - 0.5) * 0.22;
+            } else {
+                const da = Math.random() * Math.PI * 2;
+                const dr = 2.4 + Math.random() * 2.8;
+                mono[i3] = Math.cos(da) * dr * 1.25;
+                mono[i3 + 1] = Math.sin(da) * dr * 0.75;
+                mono[i3 + 2] = (Math.random() - 0.5) * 1.8;
+            }
+
             rand[i] = Math.random();
             const p = Math.random();
             tones[i] = p < 0.22 ? 0 : p < 0.8 ? 1 : 2;
@@ -1126,6 +1181,7 @@
         geometry.setAttribute('aGalaxy', new THREE.BufferAttribute(galaxy, 3));
         geometry.setAttribute('aWave', new THREE.BufferAttribute(wave, 3));
         geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 3));
+        geometry.setAttribute('aMono', new THREE.BufferAttribute(mono, 3));
         geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
         geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
         geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
@@ -1156,6 +1212,7 @@
                 attribute vec3 aGalaxy;
                 attribute vec3 aWave;
                 attribute vec3 aRing;
+                attribute vec3 aMono;
                 attribute vec3 aScatter;
                 attribute float aRand;
                 attribute float aTone;
@@ -1204,11 +1261,16 @@
                     vec3 rp = aRing;
                     rp.xy = rot(rp.xy, uTime * 0.15);
 
+                    // "BP" monogram breathes gently
+                    vec3 mp = aMono;
+                    mp.z += sin(uTime * 1.4 + aRand * 20.0) * 0.06;
+
                     vec3 p = sp;
                     p = mix(p, gp, stepW(0.0));
                     p = mix(p, wp, stepW(1.0));
                     p = mix(p, rp, stepW(2.0));
                     p = mix(p, sp, stepW(3.0));
+                    p = mix(p, mp, stepW(4.0));
 
                     p = mix(p, aScatter, uIntro * (0.6 + aRand * 0.4));
 
@@ -1480,16 +1542,17 @@
                 }
             }
 
-            // Project the cursor onto the scene plane, in the cloud's local space
-            const active = (finePointer || touchActive) && time - lastMove < 1800;
+            // Unproject cursor onto z=0 plane in the cloud's local space (desktop only)
+            const desktopRepel = finePointer && window.innerWidth >= 768 && !reduceMotion;
+            const active = desktopRepel && time - lastMove < 1800;
             uniforms.uPush.value += ((active ? 1 : 0) - uniforms.uPush.value) * 0.06;
             if (uniforms.uPush.value > 0.01) {
-                ndc.set(pointer.tx, -pointer.ty);
-                raycaster.setFromCamera(ndc, camera);
-                if (raycaster.ray.intersectPlane(plane, hit)) {
-                    group.updateMatrixWorld();
-                    uniforms.uMouse.value.copy(group.worldToLocal(hit));
-                }
+                hit.set(pointer.tx, -pointer.ty, 0.5).unproject(camera);
+                hit.sub(camera.position).normalize();
+                const distZ = -camera.position.z / (hit.z || -1);
+                hit.multiplyScalar(distZ).add(camera.position);
+                group.updateMatrixWorld();
+                uniforms.uMouse.value.copy(group.worldToLocal(hit));
             }
 
             if (postPass) {
