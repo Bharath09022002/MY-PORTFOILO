@@ -448,6 +448,28 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
 .step h3 { font-size: var(--step-1); margin-bottom: 0.4rem; }
 .step p { color: var(--muted); }
 
+.process-count {
+    display: none; margin-top: 1.5rem;
+    font-family: var(--font-display); font-size: var(--step-3); font-weight: 700; color: var(--muted);
+}
+.process-count span { display: inline-block; color: var(--accent); }
+#process.is-deck {
+    min-height: 100vh; min-height: 100svh;
+    display: flex; align-items: center; padding: 6rem 0;
+}
+#process.is-deck .section-head { position: static; align-self: center; padding-bottom: 0; }
+#process.is-deck .process-count { display: block; }
+#process.is-deck .steps {
+    display: block; position: relative; min-height: clamp(270px, 36vh, 340px);
+    perspective: 1200px; transform-style: preserve-3d;
+}
+#process.is-deck .step {
+    position: absolute; inset: 0; margin: auto; max-height: 100%;
+    display: flex; flex-direction: column; justify-content: center;
+    padding: clamp(1.75rem, 3vw, 2.5rem); background: var(--surface);
+    transform-origin: 50% 50%; will-change: transform, opacity, filter;
+}
+
 /* ---------- Contact ---------- */
 .contact-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(2.5rem, 7vw, 6rem); align-items: start; }
 .contact-title {

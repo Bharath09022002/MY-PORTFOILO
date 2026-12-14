@@ -833,22 +833,107 @@
             scrollTrigger: { trigger: '#projects', start: 'top 85%', end: 'top top', scrub: 1 },
         });
 
-        // 12. Process steps fill one after another
-        const steps = gsap.utils.toArray('.step');
-        ScrollTrigger.create({
-            trigger: '#steps', start: 'top 75%', end: 'bottom 45%', scrub: true,
-            onUpdate: (self) => {
+        // 12. Process: pinned 3D card deck on desktop; plain fill list on mobile / reduce-motion
+        {
+            const processSec = document.getElementById('process');
+            const steps = gsap.utils.toArray('.step');
+            const head = processSec?.querySelector('.section-head');
+            let countEl = processSec?.querySelector('.process-count');
+            if (head && !countEl && steps.length) {
+                countEl = document.createElement('p');
+                countEl.className = 'process-count';
+                countEl.setAttribute('aria-hidden', 'true');
+                countEl.innerHTML = `<span class="process-count-cur">01</span> / ${String(steps.length).padStart(2, '0')}`;
+                head.append(countEl);
+            }
+            const curEl = countEl?.querySelector('.process-count-cur');
+
+            const mmDeck = gsap.matchMedia();
+            mmDeck.add('(min-width: 768px)', () => {
+                if (!processSec || !steps.length || reduceMotion) return;
+                processSec.classList.add('is-deck');
+                let lastIdx = 0;
+
                 steps.forEach((step, i) => {
-                    const fill = Math.min(1, Math.max(0, self.progress * steps.length - i));
-                    step.style.setProperty('--fill', fill.toFixed(3));
-                    step.classList.toggle('is-done', fill > 0.98);
+                    gsap.set(step, {
+                        zIndex: 10 + i,
+                        z: i === 0 ? 0 : -600,
+                        rotateX: i === 0 ? 0 : 25,
+                        scale: 1,
+                        opacity: i === 0 ? 1 : 0,
+                        filter: 'brightness(1)',
+                    });
+                    step.style.setProperty('--fill', i === 0 ? '1' : '0');
+                    step.classList.toggle('is-done', i === 0);
                 });
-            },
-        });
-        gsap.fromTo(steps, { y: 60, opacity: 0 }, {
-            y: 0, opacity: 1, stagger: 0.12, duration: 0.9, ease: 'power3.out',
-            scrollTrigger: { trigger: '#steps', start: 'top 85%', once: true },
-        });
+
+                const deckTl = gsap.timeline({
+                    scrollTrigger: {
+                        trigger: '#process',
+                        start: 'top top',
+                        end: () => `+=${steps.length * 100}%`,
+                        pin: true,
+                        scrub: 1,
+                        anticipatePin: 1,
+                        invalidateOnRefresh: true,
+                        onUpdate: (self) => {
+                            const idx = Math.min(steps.length - 1, Math.floor(self.progress * steps.length));
+                            if (curEl && idx !== lastIdx) {
+                                const dir = idx > lastIdx ? 1 : -1;
+                                lastIdx = idx;
+                                curEl.textContent = String(idx + 1).padStart(2, '0');
+                                gsap.fromTo(curEl, { yPercent: dir * 60, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.3, ease: 'power3.out', overwrite: true });
+                            }
+                            steps.forEach((step, i) => {
+                                const fill = i <= idx ? 1 : 0;
+                                step.style.setProperty('--fill', String(fill));
+                                step.classList.toggle('is-done', i <= idx);
+                            });
+                        },
+                    },
+                });
+
+                for (let i = 1; i < steps.length; i++) {
+                    const pos = i - 1;
+                    for (let j = 0; j < i; j++) {
+                        const depth = i - j;
+                        deckTl.to(steps[j], {
+                            z: -120 * depth,
+                            scale: Math.max(0.76, 1 - 0.08 * depth),
+                            filter: `brightness(${Math.max(0.3, 1 - 0.4 * depth).toFixed(2)})`,
+                            opacity: depth > 2 ? 0.35 : 1,
+                            duration: 1,
+                            ease: 'power2.inOut',
+                        }, pos);
+                    }
+                    deckTl.fromTo(steps[i], { z: -600, rotateX: 25, opacity: 0 }, {
+                        z: 0, rotateX: 0, opacity: 1, duration: 1, ease: 'power2.out',
+                    }, pos);
+                }
+
+                return () => {
+                    processSec.classList.remove('is-deck');
+                    gsap.set(steps, { clearProps: 'transform,opacity,filter,zIndex' });
+                };
+            });
+
+            mmDeck.add('(max-width: 767px)', () => {
+                ScrollTrigger.create({
+                    trigger: '#steps', start: 'top 75%', end: 'bottom 45%', scrub: true,
+                    onUpdate: (self) => {
+                        steps.forEach((step, i) => {
+                            const fill = Math.min(1, Math.max(0, self.progress * steps.length - i));
+                            step.style.setProperty('--fill', fill.toFixed(3));
+                            step.classList.toggle('is-done', fill > 0.98);
+                        });
+                    },
+                });
+                gsap.fromTo(steps, { y: 60, opacity: 0 }, {
+                    y: 0, opacity: 1, stagger: 0.12, duration: 0.9, ease: 'power3.out',
+                    scrollTrigger: { trigger: '#steps', start: 'top 85%', once: true },
+                });
+            });
+        }
 
         // 13. Scene: ring -> sphere beside the contact form
         gsap.fromTo(scene3d, { stage: 3, x: 0, scale: 1, camZ: 10 }, {
