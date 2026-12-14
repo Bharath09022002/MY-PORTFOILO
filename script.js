@@ -237,12 +237,11 @@
     const scene3d = {
         intro: reduceMotion || !hasGsap ? 0 : 1,
         stage: 0,
-        x: 2.4,
+        x: 0,
         y: 0,
         rotX: 0,
         scale: 1,
         camZ: 9,
-        knot: 1,
         velocity: 0,
     };
 
@@ -610,42 +609,26 @@
             window.removeEventListener('touchstart', ensureBelowFold);
             window.removeEventListener('scroll', ensureBelowFold);
             window.removeEventListener('keydown', ensureBelowFold);
-            heroLines.forEach((line) => {
-                line.setAttribute('aria-hidden', 'true');
-                line.innerHTML = [...line.textContent].map((c) => `<span class="char">${c}</span>`).join('');
-            });
-            document.querySelector('.hero-title').setAttribute('aria-label', 'Bharath Parthipan');
-            heroChars = gsap.utils.toArray('.hero-line .char');
             aboutWords = splitWords(document.getElementById('aboutStatement'));
             contactChars = splitChars(document.getElementById('contactTitle'));
             footerChars = splitChars(document.getElementById('footerName'));
             initBelowFoldA();
         };
-        let heroChars;
         window.addEventListener('wheel', ensureBelowFold, { passive: true, once: true });
         window.addEventListener('touchstart', ensureBelowFold, { passive: true, once: true });
         window.addEventListener('scroll', ensureBelowFold, { passive: true, once: true });
         window.addEventListener('keydown', ensureBelowFold, { passive: true, once: true });
         const initBelowFoldA = () => {
-        // 1b. Hero backdrop (aurora, dots, floor) drifts up and fades as the hero leaves
+        // 1b. Hero backdrop (aurora, floor) drifts up and fades as the hero leaves
         gsap.to('#heroBg', {
             opacity: 0, yPercent: -12, ease: 'none',
             scrollTrigger: { trigger: '#home', start: 'top top', end: 'bottom top', scrub: true },
         });
 
-        // 2. Leaving the hero: the name breaks apart into 3D letters
+        // 2. Leaving the hero: lines lift, soften and fade (no per-char 3D scatter)
         gsap.timeline({ scrollTrigger: { trigger: '#home', start: 'top top', end: 'bottom top', scrub: 1 } })
-            .fromTo(heroChars, { x: 0, y: 0, z: 0, rotationY: 0, rotationZ: 0, opacity: 1 }, {
-                x: () => gsap.utils.random(-320, 320),
-                y: () => gsap.utils.random(-260, 120),
-                z: () => gsap.utils.random(-300, 500),
-                rotationY: () => gsap.utils.random(-140, 140),
-                rotationZ: () => gsap.utils.random(-50, 50),
-                opacity: 0,
-                transformPerspective: 600,
-                ease: 'power1.in',
-                stagger: { each: 0.015, from: 'center' },
-                immediateRender: false,
+            .fromTo('.hero-line', { yPercent: 0, opacity: 1, filter: 'blur(0px)' }, {
+                yPercent: -30, opacity: 0, filter: 'blur(8px)', stagger: 0.08, ease: 'none', immediateRender: false,
             }, 0)
             .fromTo('.hero-status, .hero-foot, .hero-facts', { y: 0, opacity: 1 }, { y: -90, opacity: 0, ease: 'none', immediateRender: false }, 0);
 
@@ -661,16 +644,10 @@
             });
         });
 
-        // 4. Scene: sphere -> galaxy as About arrives
-        gsap.fromTo(scene3d, { stage: 0, x: 2.4, rotX: 0, camZ: 9 }, {
+        // 4. Scene: ambient dust -> galaxy as About arrives
+        gsap.fromTo(scene3d, { stage: 0, x: 0, rotX: 0, camZ: 9 }, {
             stage: 1, x: 0, rotX: 1.05, camZ: 7, ease: 'none', immediateRender: false,
             scrollTrigger: { trigger: '#about', start: 'top bottom', end: 'top top', scrub: 1.2 },
-        });
-
-        // 4b. Hero thread knot scales to 0 and spins out across #home -> #about
-        gsap.fromTo(scene3d, { knot: 1 }, {
-            knot: 0, ease: 'power2.in', immediateRender: false,
-            scrollTrigger: { trigger: '#home', start: 'top top', end: 'bottom 25%', scrub: 1 },
         });
 
         // 5. About statement lights up word by word
@@ -1094,14 +1071,12 @@
         const lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
         if (lowEnd) root.classList.add('perf-low');
         const COUNT = small ? (lowEnd ? 1800 : 4500) : (lowEnd ? 2800 : 9000);
-        const strands = small || root.classList.contains('perf-low') ? 9 : 14;
-        const perStrand = Math.ceil(COUNT / strands);
         const sphere = new Float32Array(COUNT * 3);
         const galaxy = new Float32Array(COUNT * 3);
         const wave = new Float32Array(COUNT * 3);
         const ring = new Float32Array(COUNT * 3);
         const mono = new Float32Array(COUNT * 3);
-        const thread = new Float32Array(COUNT * 3);
+        const dust = new Float32Array(COUNT * 3);
         const scatter = new Float32Array(COUNT * 3);
         const rand = new Float32Array(COUNT);
         const tones = new Float32Array(COUNT);
@@ -1203,12 +1178,11 @@
             mono[i3 + 1] = sphere[i3 + 1];
             mono[i3 + 2] = sphere[i3 + 2];
 
-            // Thread knot: S continuous braided strands along a (2,3) torus knot
-            const sIdx = i % strands;
-            const jIdx = Math.floor(i / strands);
-            thread[i3] = sIdx;
-            thread[i3 + 1] = (jIdx / perStrand + (Math.random() - 0.5) * (0.25 / perStrand) + 1) % 1;
-            thread[i3 + 2] = Math.random() - 0.5;
+            // Stage 0: sparse ambient dust shell (6-9 units)
+            const dustR = 6 + Math.random() * 3;
+            dust[i3] = Math.cos(th) * rad * dustR;
+            dust[i3 + 1] = y * dustR;
+            dust[i3 + 2] = Math.sin(th) * rad * dustR;
 
             rand[i] = Math.random();
             const p = Math.random();
@@ -1223,7 +1197,7 @@
         geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 3));
         const monoAttr = new THREE.BufferAttribute(mono, 3);
         geometry.setAttribute('aMono', monoAttr);
-        geometry.setAttribute('aThread', new THREE.BufferAttribute(thread, 3));
+        geometry.setAttribute('aDust', new THREE.BufferAttribute(dust, 3));
         geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
         geometry.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
         geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
@@ -1243,7 +1217,6 @@
             uIntro: { value: 1 },
             uTwist: { value: 0 },
             uSpin: { value: 0 },
-            uStrands: { value: strands },
             uOpacity: { value: 1 },
             uSize: { value: (small ? 3.4 : 3.0) * dpr },
             uC0: { value: new THREE.Color() },
@@ -1265,7 +1238,7 @@
                 attribute vec3 aWave;
                 attribute vec3 aRing;
                 attribute vec3 aMono;
-                attribute vec3 aThread;
+                attribute vec3 aDust;
                 attribute vec3 aScatter;
                 attribute float aRand;
                 attribute float aTone;
@@ -1281,7 +1254,6 @@
                 uniform float uIntro;
                 uniform float uTwist;
                 uniform float uSpin;
-                uniform float uStrands;
                 uniform float uSize;
                 varying vec3 vColor;
                 varying float vAlpha;
@@ -1298,44 +1270,10 @@
                     return smoothstep(0.0, 1.0, clamp((uStage - k) * 1.35 - aRand * 0.35, 0.0, 1.0));
                 }
 
-                vec3 knotCurve(float s) {
-                    float R = 1.55;
-                    float r = 0.6;
-                    float rr = R + r * cos(3.0 * s);
-                    return vec3(rr * cos(2.0 * s), rr * sin(2.0 * s), r * sin(3.0 * s));
-                }
-
-                float threadFlowU(vec3 t) {
-                    float speedVar = fract(sin(t.x * 12.9898) * 43758.5453) * 0.45;
-                    return fract(t.y + uTime * 0.035 * (0.8 + speedVar));
-                }
-
-                vec3 threadPos(vec3 t) {
-                    float u = threadFlowU(t);
-                    float s = 6.2831853 * u;
-                    float eps = 0.004;
-                    vec3 c0 = knotCurve(s);
-                    vec3 T = normalize(knotCurve(s + eps) - knotCurve(s - eps));
-                    vec3 up = abs(T.z) < 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-                    vec3 N = normalize(cross(T, up));
-                    vec3 B = cross(T, N);
-                    float phi = 6.2831853 * (t.x / max(uStrands, 1.0)) + s * 9.0 + uTime * 0.4;
-                    float braidR = 0.32 * (1.0 + 0.15 * sin(uTime * 0.8 + t.x)) + t.z * 0.04;
-                    vec3 off = braidR * (N * cos(phi) + B * sin(phi));
-
-                    c0.yz = rot(c0.yz, 0.35);
-                    c0.xz = rot(c0.xz, uSpin);
-                    off.yz = rot(off.yz, 0.35);
-                    off.xz = rot(off.xz, uSpin);
-
-                    vec3 base = c0 + off;
-                    float near = uStage < 0.5 ? smoothstep(1.9, 0.0, length(base.xy - uMouse.xy)) * uPush : 0.0;
-                    return c0 + off * (1.0 + near * 1.8);
-                }
-
                 void main() {
-                    // Stage 0: flowing braided thread knot
-                    vec3 tp = threadPos(aThread);
+                    // Stage 0: sparse ambient dust shell (6-9 units)
+                    vec3 dp = aDust * (1.0 + 0.03 * sin(uTime * 0.7 + aRand * 20.0));
+                    dp.xz = rot(dp.xz, uSpin * 0.4);
 
                     // Sphere breathes (used at stage 4)
                     vec3 sp = position * (1.0 + 0.05 * sin(uTime * 1.3 + aRand * 25.0));
@@ -1357,7 +1295,7 @@
                     vec3 mp = aMono;
                     mp.z += sin(uTime * 1.4 + aRand * 20.0) * 0.06;
 
-                    vec3 p = tp;
+                    vec3 p = dp;
                     p = mix(p, gp, stepW(0.0));
                     p = mix(p, wp, stepW(1.0));
                     p = mix(p, rp, stepW(2.0));
@@ -1366,12 +1304,10 @@
 
                     p = mix(p, aScatter, uIntro * (0.6 + aRand * 0.4));
 
-                    // Cursor pushes particles away in later stages (stage 0 loosens threads inside threadPos)
-                    if (uStage >= 0.5) {
-                        vec3 away = p - uMouse;
-                        float near = smoothstep(1.9, 0.0, length(away.xy));
-                        p += normalize(away + vec3(0.0001)) * near * uPush * 1.1;
-                    }
+                    // Cursor pushes particles away
+                    vec3 away = p - uMouse;
+                    float near = smoothstep(1.9, 0.0, length(away.xy));
+                    p += normalize(away + vec3(0.0001)) * near * uPush * 1.1;
 
                     // Click shockwave: a ring that travels out from the click point
                     float age = uTime - uShockT;
@@ -1392,8 +1328,7 @@
                     vColor = aTone < 0.5 ? uC0 : (aTone < 1.5 ? uC1 : uC2);
                     vColor = mix(vColor, uC0, clamp(vShock * 1.6, 0.0, 1.0));
                     vAlpha = 0.45 + 0.55 * sin(uTime * 1.5 + aRand * 40.0) * 0.5 + 0.25 + vShock * 0.8;
-                    float comet = 0.35 + 0.65 * fract(threadFlowU(aThread) * 6.0);
-                    vAlpha *= mix(1.0, comet, 1.0 - stepW(0.0));
+                    vAlpha *= mix(0.25, 1.0, stepW(0.0));
                 }
             `,
             fragmentShader: /* glsl */`
@@ -1414,49 +1349,19 @@
         scene.add(group);
         await yieldFrame();
 
-        // Hero glass thread knot + post-processing (deferred slightly so initial WebGL frame stays < 50ms)
-        let knotMesh = null;
-        let knotMat = null;
+        // Environment lighting + post-processing (reused by Phase 10 blob)
         let composer = null;
         let bloomPass = null;
         let postPass = null;
         let dropComposer = false;
-        let hideKnot = false;
         let activeDpr = dpr;
         const initEnhancements = async () => {
-            if (small || root.classList.contains('perf-low') || hideKnot || reduceMotion) return;
+            if (small || root.classList.contains('perf-low') || reduceMotion) return;
             try {
                 const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
                 const pmrem = new THREE.PMREMGenerator(renderer);
                 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
                 pmrem.dispose();
-                await yieldFrame();
-
-                const knotGeo = new THREE.TorusKnotGeometry(1.38, 0.14, 128, 20, 2, 3);
-                knotMat = new THREE.MeshPhysicalMaterial({
-                    color: new THREE.Color(themePalette().accent),
-                    emissive: new THREE.Color(themePalette().accent),
-                    emissiveIntensity: 0.08,
-                    transparent: true,
-                    opacity: 0.28,
-                    transmission: 0.85,
-                    roughness: 0.14,
-                    metalness: 0.05,
-                    thickness: 1.2,
-                    ior: 1.45,
-                    iridescence: 1.0,
-                    iridescenceIOR: 1.3,
-                    attenuationColor: new THREE.Color(themePalette().accent),
-                    attenuationDistance: 2.2,
-                    clearcoat: 1.0,
-                    clearcoatRoughness: 0.08,
-                    envMapIntensity: 1.5,
-                    depthWrite: false,
-                });
-                knotMesh = new THREE.Mesh(knotGeo, knotMat);
-                knotMesh.rotation.order = 'YXZ';
-                knotMesh.renderOrder = 1;
-                group.add(knotMesh);
             } catch (err) { /* RoomEnvironment optional; particle scene still runs */ }
             await yieldFrame();
 
@@ -1537,11 +1442,6 @@
             uniforms.uC0.value.set(t.accent);
             uniforms.uC1.value.set(t.p1);
             uniforms.uC2.value.set(t.p2);
-            if (knotMat) {
-                knotMat.color.set(t.accent);
-                knotMat.emissive.set(t.accent);
-                knotMat.attenuationColor.set(t.accent);
-            }
             const light = t.mode === 'light';
             if (bloomPass) bloomPass.enabled = !light;
             material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
@@ -1643,17 +1543,6 @@
             group.rotation.y = pointer.x * 0.3 + tilt.x * 0.45;
             camera.position.z = scene3d.camZ;
 
-            if (knotMesh) {
-                const knotAmount = Math.max(0, scene3d.knot * (1 - scene3d.intro * 0.85));
-                const showKnot = !(window.innerWidth < 768 || root.classList.contains('perf-low') || hideKnot || reduceMotion) && knotAmount > 0.005;
-                knotMesh.visible = showKnot;
-                if (showKnot) {
-                    knotMesh.position.set(0, 0, 0);
-                    knotMesh.scale.setScalar(knotAmount);
-                    knotMesh.rotation.set(-0.35 + (1 - scene3d.knot) * 1.4, spin + (1 - scene3d.knot) * Math.PI * 2.5, 0);
-                }
-            }
-
             // Unproject cursor onto z=0 plane in the cloud's local space (desktop only)
             const desktopRepel = finePointer && window.innerWidth >= 768 && !reduceMotion;
             const active = desktopRepel && time - lastMove < 1800;
@@ -1732,8 +1621,6 @@
                         renderer.setSize(window.innerWidth, window.innerHeight, false);
                         uniforms.uSize.value = (small ? 3.4 : 3.0) * activeDpr;
                     } else {
-                        hideKnot = true;
-                        if (knotMesh) knotMesh.visible = false;
                         root.classList.add('perf-low');
                         geometry.setDrawRange(0, Math.floor(COUNT * 0.55));
                     }

@@ -1,8 +1,8 @@
 # STATUS
 
-Updated: 2026-12-14T13:10:00+05:30
+Updated: 2026-12-14T13:20:00+05:30
 Agent: Antigravity
-Current phase: 8
+Current phase: 9
 
 | Phase | Title | State | Commit | Gate evidence |
 |---|---|---|---|---|
@@ -14,6 +14,10 @@ Current phase: 8
 | 6 | Particles form "BP" monogram + cursor repel | DONE | fb9dfe7 | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at `#contact` with pointer move; `script.js:1076-1162` `mono` buffer, `script.js:943-946` stage 5 tween `trigger: '#contact'`, `script.js:1222,1273-1275,1538-1549` `uMouse` repel |
 | 7 | Perf + accessibility hardening | IN_PROGRESS | 8966d4c | `node --check script.js` exit 0; `npm run build` exit 0; `script.js:1642-1677` FPS governor, `script.js:1688-1706` `visibilitychange`/`whenVisible` pause, `style.css:581-670` reduced-motion CSS, `sw.js:4` `bp-v2`. Lighthouse desktop: `accessibility: 97` (>=95 PASS), `performance: 76` best / `58-76` across runs (<85, TBT ~500ms on 4-core headless CPU + unminified dev-server). Continuing to Phase 8 per user request. |
 | 8 | Hero flowing thread knot (replaces sphere) | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 (dark Indigo, light Paper, and reduced-motion verified; smooth scroll hero->#about `scrollY:960`); screenshots: `scratch/phase8-hero-dark.png`, `scratch/phase8-hero-paper.png`, `scratch/phase8-hero-rm.png`; `script.js:1226` `aThread`, `script.js:1313` `threadPos`, `script.js:1338,1360-1361` stage-0 mix, `script.js:1332-1333` cursor loosen, `script.js:1435,1650-1653` glass knot rescale |
+| 9 | Hero cleanup (remove clutter) | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `Select-String -Path script.js -Pattern TorusKnotGeometry` empty; `http://localhost:5517` console errors: 0, paper theme 1600x900 & scroll 0->400px verified (`floorDisplay: "none"`, `dotsExists: false`, `auroraOpacity: "0.28"`, `footFlexDir: "column"`, no dark shapes over title, `.hero-line` fade/blur at 400px); `index.html` removed `.hero-dots`; `style.css:169-208,619,1368-1371`; `script.js:628-633` `.hero-line` fade/blur, `script.js:1200,1241,1274-1276` stage-0 `aDust` |
+| 10 | Liquid glass blob refracting the name | TODO |  |  |
+| 11 | Blob interaction + scroll portal dive | TODO |  |  |
+| 12 | Fallbacks + performance budget | TODO |  |  |
 
 States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED
 
@@ -27,6 +31,7 @@ States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED
 - Phase 7 Lighthouse desktop performance peaked at 76 (target >= 85) on this 4-core host against `dev-server.js` (unminified `script.js`/`style.css` + GSAP/ScrollTrigger/Three.js TBT ~500ms); accessibility passed at 97 (>= 95).
 
 ## Plan changes
+- 2026-12-14 (Claude): added Phases 9-12 (hero redesign) after user rejected Phase 8 hero. Phase 9 removes the Phase 1 glass torus knot and the Phase 8 stage-0 thread knot from the hero.
 - 2026-12-14 (Claude): process deck back-card dimming switched from `filter: brightness()` to a `--dim` overlay (`#process.is-deck .step::before`) — cards rendered black. Counter index now `round(progress*(n-1))`. Added hero backdrop `#heroBg` (aurora, dot grid, perspective floor) in index.html/style.css/script.js — outside original plan, requested by user.
 
 ## Env / run notes
