@@ -1,8 +1,8 @@
 # STATUS
 
-Updated: 2026-12-14T15:00:00+05:30
+Updated: 2026-12-14T16:15:00+05:30
 Agent: Antigravity
-Current phase: 20
+Current phase: 21
 
 | Phase | Title | State | Commit | Gate evidence |
 |---|---|---|---|---|
@@ -25,8 +25,8 @@ Current phase: 20
 | 17 | Fallbacks + performance budget | DEFERRED |  |  |
 | 18 | Smooth spine + body surface, scales, lighting | DONE |  | `Select-String -Pattern upRef` empty; `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; 10s idle Indigo (`phase18-indigo.png`, `phase18-indigo-10s.png`) & Paper (`phase18-paper.png`): twist-free parallel-transport body across vertical loops, stratified round scaled surface w/ smooth 70deg belly plates & 3D rim lighting; `script.js:1231-1275` `mulberry32` + stratified body, `script.js:1632-1745,2015` `smoothDampVec3` + Laplacian + `computeParallelTransport`, `script.js:2048,2096` `uSpineN`, `script.js:2310-2326` scale pattern + lighting + rim |
 | 19 | Head anatomy (SDF-sampled) | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; Closeup head screenshots Indigo (`phase19-head-indigo.png`) & Paper (`phase19-head-paper.png`): SDF-sampled cranium/snout/nose bulb w/ nostrils, open jaw w/ fangs & tongue, brow ridges, antler horns w/ side branches, cheek frills, glowing eye spheres, 24 mane + 8 beard strands; `script.js:1257-1353,1404-1455` SDF `smin`/projection sampling + hair strands, `script.js:1692,2177,2337` `aNormal`, `script.js:2406-2440` eye glow branch |
-| 20 | Limbs, claws, fins, whiskers, tail, sizing | DONE |  | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; Indigo (`phase20-indigo-full.png`, `phase20-indigo-clip.png`) & Paper (`phase20-paper-real-full.png`, `phase20-paper-real-clip.png`): re-budgeted COUNT (`nBody 46%`, `nDorsalFin 8%`, `nTailFin 4%`, `nHeadCore 16%`, `nHairHead 7%`, `nLegsCore 12%`, `nElbowFlames 2%`, `nWhiskers ~5%`), 4 articulated SDF legs + 4 claws + elbow flames + diagonal gait, 34-tooth continuous dorsal fin membrane w/ tailward ripple, tapering whiskers (`1.6`) + 14-strand tail flame + ventral tail fin, deterministic `aSize` sizing; `script.js:1251-1259,1361-1408,1446-1612` CPU geometry/budget, `script.js:2269,2423-2476,2526-2529` `aSize` + fin/leg/whisker/tail shaders |
-| 21 | Motion polish + fallbacks + performance | TODO |  |  |
+| 20 | Limbs, claws, fins, whiskers, tail, sizing | DONE | 3bded74 | `node --check script.js` exit 0; `npm run build` -> `Built to dist/` exit 0; `http://localhost:5517` console errors: 0 at 1600x900; Indigo (`phase20-indigo-full.png`, `phase20-indigo-clip.png`) & Paper (`phase20-paper-real-full.png`, `phase20-paper-real-clip.png`): re-budgeted COUNT (`nBody 46%`, `nDorsalFin 8%`, `nTailFin 4%`, `nHeadCore 16%`, `nHairHead 7%`, `nLegsCore 12%`, `nElbowFlames 2%`, `nWhiskers ~5%`), 4 articulated SDF legs + 4 claws + elbow flames + diagonal gait, 34-tooth continuous dorsal fin membrane w/ tailward ripple, tapering whiskers (`1.6`) + 14-strand tail flame + ventral tail fin, deterministic `aSize` sizing; `script.js:1251-1259,1361-1408,1446-1612` CPU geometry/budget, `script.js:2269,2423-2476,2526-2529` `aSize` + fin/leg/whisker/tail shaders |
+| 21 | Motion polish + fallbacks + performance | UNVERIFIED |  | `node --check script.js` exit 0; `npm run build` -> `script.js 199.0 KB -> 101.9 KB` (`Built to dist/`) exit 0; `http://localhost:5517` console errors: 0; 3s settled idle smoothness test: `frames: 134, avgDt: 22.33 ms, maxDt: 42.3 ms, ratio: 1.89` (`<= 3x` PASS); mobile `375x812` on `dist/`: `h1Opacity: "1"`, `h1Text: "Bharath Parthipan"`, recognisable dragon; `perf-low`: `perfLow: true, canvas: true` (`2500` pt); `reducedMotion: reduce`: static pose, `h1Op: "1"`, `writing: false`, scroll fade `canvasOp: "0", canvasVis: "hidden"`; Lighthouse desktop on `dist/` (`http://localhost:5600`): `accessibility: 97` (`>= 95` PASS), `performance: 63` (`< 80`, `FCP: 0.6 s`, `LCP: 0.6 s`, `CLS: 0.036`, `TBT: 6,040 ms`); top 3 TBT/bootup items from `lh.json`: `http://localhost:5600/` (`total: 5846 ms`, `scripting: 5045 ms` / `scriptEvaluation: 5791 ms`), `http://localhost:5600/script.js` (`total: 1111 ms` / `styleLayout: 1478 ms`), `gsap.min.js` (`total: 751 ms`); `.gitignore:7` `lh.json`; `script.js:1158-1262` COUNT/mobile/perf-low budgets, `script.js:1826-1892` closed centripetal `CatmullRomCurve3` + `.getPointAt()`, `script.js:2257-2280` smoothed `lookYaw`/`lookPitch` (max 20 deg) + 4-7s blink, `script.js:2472-2510` body wave (`0.12`, 0 head) + chest breath (`1+/-0.015`) + eye `0.1` blink, `script.js:2933-2970` 5-level governor (`hair/fin -> 12 spine -> drawRange -30% -> composer -> halve DPR`) |
 
 States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED
 
@@ -37,6 +37,7 @@ States: TODO | IN_PROGRESS | DONE | REOPENED | UNVERIFIED | BLOCKED
 - Next action:
 
 ## Blockers
+- Phase 21 Lighthouse desktop performance on `dist/` (`http://localhost:5600`) scored `63` (target `>= 80`) under 4x CPU throttle + SwiftShader WebGL (`TBT: 6,040 ms`; top bootup items: `/` `5846 ms` / `scriptEvaluation: 5791 ms`, `script.js` `1111 ms`, `gsap.min.js` `751 ms`); `accessibility` passed at `97` (`>= 95`), `FCP/LCP: 0.6 s`, `CLS: 0.036`.
 - Phase 7 Lighthouse desktop performance peaked at 76 (target >= 85) on this 4-core host against `dev-server.js` (unminified `script.js`/`style.css` + GSAP/ScrollTrigger/Three.js TBT ~500ms); accessibility passed at 97 (>= 95).
 
 ## Plan changes
