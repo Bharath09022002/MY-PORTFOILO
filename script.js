@@ -811,9 +811,10 @@
                 scrollTrigger: {
                     trigger: card, start: 'top bottom', end: 'top 52%', scrub: 1,
                     onUpdate: (self) => {
-                        const hit = Math.max(0, Math.sin(Math.PI * Math.max(0, (self.progress - 0.35) / 0.65)));
-                        card.style.setProperty('--crack', (hit * 0.95).toFixed(2));
-                        card.classList.toggle('is-struck', hit > 0.25);
+                        const hit = Math.max(0, Math.sin(Math.PI * Math.max(0, (self.progress - 0.30) / 0.70)));
+                        const scar = self.progress > 0.3 ? Math.max(0.35, hit * 0.98) : hit * 0.95;
+                        card.style.setProperty('--crack', scar.toFixed(2));
+                        card.classList.toggle('is-struck', self.progress > 0.32 && self.progress < 0.96);
                         if (hit > 0.2) {
                             scene3d.eleAct = Math.max(scene3d.eleAct, hit);
                             scene3d.impact = Math.max(scene3d.impact, hit);
@@ -1479,11 +1480,11 @@
                     { x: 0.0, y: 0.10, z: 0, scale: 1.95 },
                 ]
                 : [
-                    { x: 3.35 * xScale, y: -0.05, z: 0, scale: 4.05 }, // 0 dragon (#home)
-                    { x: measureFreeCol(aboutBox, vw, worldW, 3.25 * xScale), y: 0.05, z: 0, scale: 3.85 }, // 1 lion (#about)
-                    { x: measureFreeCol(servBox, vw, worldW, 3.2 * xScale), y: 0.10, z: 0, scale: 3.80 },  // 2 eagle (#services)
-                    { x: measureFreeCol(expBox, vw, worldW, 3.15 * xScale), y: 0.05, z: 0, scale: 3.70 },   // 3 butterfly (#experience)
-                    { x: 2.95 * xScale, y: 0.12, z: 0, scale: 3.95 }, // 4 solar (#skills + #projects)
+                    { x: 2.95 * xScale, y: -0.05, z: 0, scale: 3.55 }, // 0 dragon (#home)
+                    { x: -2.85 * xScale, y: -0.18, z: 0, scale: 3.70 }, // 1 lion roaring right (#about)
+                    { x: -2.85 * xScale, y: -0.20, z: 0, scale: 3.65 }, // 2 charging elephant breaking cards (#services)
+                    { x: -2.85 * xScale, y: -0.12, z: 0, scale: 3.75 }, // 3 rocky asteroids (#experience)
+                    { x: 2.85 * xScale, y: 0.12, z: 0, scale: 3.95 }, // 4 solar + deep universe (#skills + #projects)
                     { x: -3.20 * xScale, y: -0.95, z: 0, scale: 4.80 }, // 5 star collapse below #process header
                     { x: -2.45 * xScale, y: -1.45, z: 0, scale: 2.15 }, // 6 BP (#contact) clean below contact links
                 ];
@@ -1559,8 +1560,8 @@
             uActTo: { value: 0 },
             uRoarWave: { value: 0 },
             uImpact: { value: 0 },
-            uDragonMouth: { value: new THREE.Vector3(-0.2925, -0.2732, 0.4252) },
-            uLionMouth: { value: new THREE.Vector3(-0.2908, 0.0820, 0.2861) },
+            uDragonMouth: { value: new THREE.Vector3(-0.3179, -0.1772, 0.4510) },
+            uLionMouth: { value: new THREE.Vector3(0.3145, 0.0820, 0.2630) },
             uCollapse: { value: 0 },
             uWrite: { value: 1 },
             uWriteFade: { value: 0 },
@@ -1577,7 +1578,7 @@
             uMobileAlpha: { value: isMobileViewport() ? 0.35 : 1 },
             uJourneyMix: { value: 0 },
             uTextCol: { value: textColBounds },
-            uSize: { value: (small ? 1.52 : 1.32) * dpr },
+            uSize: { value: (small ? 1.62 : 1.46) * dpr },
             uC0: { value: new THREE.Color() },
             uC1: { value: new THREE.Color() },
             uC2: { value: new THREE.Color() },
@@ -1718,7 +1719,7 @@
                         if (uRoarWave > 0.01 && uRoarWave < 0.99 && aRand > 0.78) {
                             float th = fract(aRand * 113.7) * 6.2831853;
                             float ringR = 0.08 + uRoarWave * 1.35;
-                            vec3 ringPt = uLionMouth + vec3(cos(th) * ringR * 0.85, sin(th) * ringR * 0.9, -ringR * 0.35 + sin(th * 2.0) * 0.06);
+                            vec3 ringPt = uLionMouth + vec3(cos(th) * ringR * 0.85, sin(th) * ringR * 0.9, ringR * 0.35 + sin(th * 2.0) * 0.06);
                             float waveMix = sin(3.14159265 * uRoarWave);
                             p = mix(p, ringPt, waveMix * 0.92);
                             tone = 0.0;
@@ -1733,11 +1734,11 @@
                         if (abs(partId - 2.0) < 0.25) {
                             p.x -= sin(uTime * 2.1) * 0.028 * uAnimRate;
                         }
-                        if (uImpact > 0.02 && aRand > 0.85) {
-                            vec3 bDir = normalize(p - vec3(-0.35, -0.1, 0.2) + vec3(0.001));
-                            p += bDir * uImpact * (0.28 + fract(aRand * 37.0) * 0.45);
+                        if (uImpact > 0.02 && aRand > 0.92) {
+                            vec3 bDir = normalize(vec3(0.95, (fract(aRand * 53.0) - 0.35) * 0.8, 0.3));
+                            p += bDir * uImpact * (0.14 + fract(aRand * 37.0) * 0.28);
                             tone = 0.0;
-                            aMul *= 1.1 + uImpact * 0.4;
+                            aMul *= 1.15 + uImpact * 0.35;
                         }
                     } else if (sid == 3) {
                         // Asteroids: 14 rocky clusters tumbling on slanted orbits around #experience
@@ -1874,18 +1875,19 @@
                     float camDist = max(0.01, -mv.z);
                     float camFade = smoothstep(0.45, 2.35, camDist);
                     float edgeBoost = tone < 0.5 ? 1.24 : (tone < 1.5 ? 0.90 : 0.72);
-                    float ptScale = mix(1.0, 1.22, uLightMode) * edgeBoost;
-                    gl_PointSize = clamp(uSize * ptScale * (9.0 / max(2.2, camDist)), 1.0, uSize * 2.9);
+                    float starBoost = max(breathFlame * 0.45, 0.0);
+                    float ptScale = mix(1.0, 1.32, uLightMode) * (edgeBoost + starBoost);
+                    gl_PointSize = clamp(uSize * ptScale * (9.0 / max(2.2, camDist)), 1.0, uSize * 3.1);
 
                     // Texture normal key light + specular ridge highlight + Fresnel rim
                     vec3 viewDir = normalize(cameraPosition - p);
                     vec3 keyLight = normalize(vec3(-0.6, 0.75, 0.55));
-                    float lit = 0.22 + 0.78 * max(dot(baseN, keyLight), 0.0);
-                    float rim = pow(1.0 - clamp(abs(dot(baseN, viewDir)), 0.0, 1.0), 2.4) * 0.74;
+                    float lit = 0.30 + 0.70 * max(dot(baseN, keyLight), 0.0);
+                    float rim = pow(1.0 - clamp(abs(dot(baseN, viewDir)), 0.0, 1.0), 2.2) * 0.78;
                     vec3 refl = reflect(-keyLight, baseN);
-                    float spec = pow(max(dot(refl, viewDir), 0.0), 18.0) * 0.55;
+                    float spec = pow(max(dot(refl, viewDir), 0.0), 16.0) * 0.55;
                     vec3 cEdge = uC0;
-                    vec3 cMid = mix(uC1, uC0, 0.25);
+                    vec3 cMid = mix(uC1, uC0, 0.38);
                     vec3 cBack = mix(uC2, uC1, 0.35);
                     vec3 baseCol = tone < 0.5 ? cEdge : (tone < 1.5 ? cMid : cBack);
                     float isEdgeF = 1.0 - smoothstep(0.0, 0.75, tone);
@@ -1895,7 +1897,7 @@
 
                     float baseA = (tone < 0.5 ? 0.98 : (tone < 1.5 ? 0.76 : 0.52)) + wave * 0.65 + breathFlame * 0.25 + writeGlow * 0.3;
                     float backFade = dot(baseN, viewDir) < 0.0 && tone >= 0.5 ? 0.56 : 1.0;
-                    vAlpha = baseA * backFade * aMul * uTexReady * camFade * mix(1.0, 1.18, uLightMode) * uMobileAlpha;
+                    vAlpha = baseA * backFade * aMul * uTexReady * camFade * mix(1.0, 1.38, uLightMode) * uMobileAlpha;
 
                     float screenX = (gl_Position.x / max(gl_Position.w, 0.001)) * 0.5 + 0.5;
                     float inTextCol = step(uTextCol.x, screenX) * step(screenX, uTextCol.y);
@@ -2337,7 +2339,7 @@
                             activeDpr = Math.max(1, activeDpr * 0.5);
                             renderer.setPixelRatio(activeDpr);
                             renderer.setSize(window.innerWidth, window.innerHeight, false);
-                            uniforms.uSize.value = (small ? 1.52 : 1.32) * activeDpr;
+                            uniforms.uSize.value = (small ? 1.62 : 1.46) * activeDpr;
                             root.classList.add('perf-low');
                         }
                     }
