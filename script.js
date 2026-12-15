@@ -1170,7 +1170,7 @@
         const isMobileViewport = () => window.innerWidth < 1024;
         const isCompactMode = () => isMobileViewport() || root.classList.contains('perf-low');
         const isMobile = isMobileViewport();
-        const COUNT = lowEnd ? 4000 : (isMobile ? 7000 : 20000);
+        const COUNT = lowEnd ? 4000 : (isMobile ? 7000 : 16000);
         const TEX_W = 256;
         const ROWS_PER_SHAPE = Math.ceil(COUNT / TEX_W);
 
@@ -1489,7 +1489,7 @@
             uMobileAlpha: { value: isMobileViewport() ? 0.35 : 1 },
             uJourneyMix: { value: 0 },
             uTextCol: { value: textColBounds },
-            uSize: { value: (small ? 2.35 : 1.95) * dpr },
+            uSize: { value: (small ? 2.15 : 1.92) * dpr },
             uC0: { value: new THREE.Color() },
             uC1: { value: new THREE.Color() },
             uC2: { value: new THREE.Color() },
@@ -1756,24 +1756,26 @@
 
                     float camDist = max(0.01, -mv.z);
                     float camFade = smoothstep(0.45, 2.35, camDist);
-                    float edgeBoost = tone < 0.5 ? 1.18 : (tone < 1.5 ? 0.96 : 0.78);
+                    float edgeBoost = tone < 0.5 ? 1.24 : (tone < 1.5 ? 0.90 : 0.72);
                     float ptScale = mix(1.0, 1.22, uLightMode) * edgeBoost;
                     gl_PointSize = clamp(uSize * ptScale * (9.0 / max(2.2, camDist)), 1.0, uSize * 3.8);
 
-                    // Texture normal key light + Fresnel accent rim
+                    // Texture normal key light + specular ridge highlight + Fresnel rim
                     vec3 viewDir = normalize(cameraPosition - p);
                     vec3 keyLight = normalize(vec3(-0.6, 0.75, 0.55));
-                    float lit = 0.55 + 0.45 * max(dot(baseN, keyLight), 0.0);
-                    float rim = pow(1.0 - clamp(abs(dot(baseN, viewDir)), 0.0, 1.0), 2.2) * 0.65;
+                    float lit = 0.38 + 0.62 * max(dot(baseN, keyLight), 0.0);
+                    float rim = pow(1.0 - clamp(abs(dot(baseN, viewDir)), 0.0, 1.0), 2.2) * 0.68;
+                    vec3 refl = reflect(-keyLight, baseN);
+                    float spec = pow(max(dot(refl, viewDir), 0.0), 14.0) * 0.45;
                     vec3 cEdge = uC0;
                     vec3 cMid = mix(uC1, uC0, 0.25);
                     vec3 cBack = mix(uC2, uC1, 0.35);
                     vec3 baseCol = tone < 0.5 ? cEdge : (tone < 1.5 ? cMid : cBack);
                     float isEdgeF = 1.0 - smoothstep(0.0, 0.75, tone);
-                    vColor = mix(baseCol * lit + uC0 * rim, uC0 * (1.05 + rim * 0.5), isEdgeF * 0.75);
+                    vColor = mix(baseCol * lit + uC0 * (rim + spec), uC0 * (1.12 + rim * 0.4 + spec * 0.5), isEdgeF * 0.78);
                     vColor = mix(vColor, uC0 * 1.25, max(clamp(wave * 1.6, 0.0, 1.0), max(breathFlame, writeGlow * 0.85)));
 
-                    float baseA = (tone < 0.5 ? 0.94 : (tone < 1.5 ? 0.72 : 0.54)) + wave * 0.65 + breathFlame * 0.25 + writeGlow * 0.3;
+                    float baseA = (tone < 0.5 ? 0.98 : (tone < 1.5 ? 0.76 : 0.52)) + wave * 0.65 + breathFlame * 0.25 + writeGlow * 0.3;
                     float backFade = dot(baseN, viewDir) < 0.0 && tone >= 0.5 ? 0.78 : 1.0;
                     vAlpha = baseA * backFade * aMul * uTexReady * camFade * mix(1.0, 1.18, uLightMode) * uMobileAlpha;
 
@@ -1788,7 +1790,7 @@
                 varying float vAlpha;
                 void main() {
                     float d = length(gl_PointCoord - 0.5);
-                    float a = smoothstep(0.5, 0.0, d);
+                    float a = smoothstep(0.5, 0.16, d);
                     gl_FragColor = vec4(vColor, a * vAlpha * uOpacity);
                 }
             `,
@@ -2031,7 +2033,7 @@
             } else {
                 const targetT = evalJourneyTarget(sy);
                 curJourneyT = (dt > 0 && !reduceMotion)
-                    ? smoothDampScalar(curJourneyT, targetT, journeyVel, 0.25, dt)
+                    ? smoothDampScalar(curJourneyT, targetT, journeyVel, 0.25, Math.min(dt, 1 / 42))
                     : targetT;
 
                 const seg = Math.min(5, Math.max(0, Math.floor(curJourneyT)));
@@ -2212,7 +2214,7 @@
                             activeDpr = Math.max(1, activeDpr * 0.5);
                             renderer.setPixelRatio(activeDpr);
                             renderer.setSize(window.innerWidth, window.innerHeight, false);
-                            uniforms.uSize.value = (small ? 2.35 : 1.95) * activeDpr;
+                            uniforms.uSize.value = (small ? 2.15 : 1.92) * activeDpr;
                             root.classList.add('perf-low');
                         }
                     }
@@ -2358,10 +2360,10 @@
                 dtEdgeIdx[k] = dtEdgeIdx[j];
                 dtEdgeIdx[j] = tmp;
             }
-            const nEdge = edgeCount ? Math.round(count * 0.28) : 0;
+            const nEdge = edgeCount ? Math.round(count * 0.36) : 0;
             const nInt = count - nEdge;
 
-            // Stratified scanline sampling over interior pixels (72%, O(nInt), zero GC)
+            // Stratified scanline sampling over interior pixels (64%, O(nInt), zero GC)
             if (nInt > 0 && intCount > 0) {
                 const strideInt = intCount / nInt;
                 for (let k = 0; k < nInt; k++) {
@@ -2383,8 +2385,8 @@
                 const pyInt = (rawP - pxInt) / w;
                 const ix = Math.max(1, Math.min(w - 2, pxInt));
                 const iy = Math.max(1, Math.min(h - 2, pyInt));
-                const px = pxInt + (shapeRng() - 0.5) * (isEdge ? 0.55 : 0.72);
-                const py = pyInt + (shapeRng() - 0.5) * (isEdge ? 0.55 : 0.72);
+                const px = pxInt + (shapeRng() - 0.5) * (isEdge ? 0.28 : 0.68);
+                const py = pyInt + (shapeRng() - 0.5) * (isEdge ? 0.28 : 0.68);
 
                 const sign = s % 2 === 0 ? 1 : -1;
                 const cIdx = iy * w + ix;
@@ -2401,10 +2403,11 @@
                 ny /= nLen;
                 nz /= nLen;
 
+                const slopeCrest = !isEdge && sign > 0 && Math.hypot(nx, ny) > 0.56;
                 pos[i4] = (px - cx) * invSpan;
                 pos[i4 + 1] = -(py - cy) * invSpan;
                 pos[i4 + 2] = sign * hDepth;
-                pos[i4 + 3] = isEdge ? 0 : (sign < 0 || dNorm > 0.65 ? 2 : 1);
+                pos[i4 + 3] = isEdge ? 0 : (slopeCrest ? 0.42 : (sign < 0 || dNorm > 0.65 ? 2 : 1));
 
                 norm[i4] = nx;
                 norm[i4 + 1] = ny;
@@ -2526,8 +2529,9 @@
             const crT = Math.cos(ringTilt);
             const srT = Math.sin(ringTilt);
             for (let i = 0; i < nRing && cursor < count; i++) {
-                const a = (i / nRing) * Math.PI * 2 + (shapeRng() - 0.5) * 0.08;
-                const rr = 0.11 + shapeRng() * 0.075;
+                const a = (i / nRing) * Math.PI * 2 + (shapeRng() - 0.5) * 0.05;
+                // Crisp Cassini division gap in Saturn's ring
+                const rr = shapeRng() < 0.56 ? 0.102 + shapeRng() * 0.042 : 0.156 + shapeRng() * 0.036;
                 const lx = Math.cos(a) * rr;
                 const lz0 = Math.sin(a) * rr;
                 const ly = -lz0 * srT;
@@ -2536,13 +2540,13 @@
                 writePt(cursor++, tp[0], tp[1], tp[2], 0, 1, 0, 0, 5, ringPh);
             }
 
-            // 4) Orbit-path dust ellipses (12 deg tilt)
+            // 4) Orbit-path dust ellipses (crisp thin lines, 12 deg tilt)
             for (let i = 0; i < nOrbitDust && cursor < count; i++) {
                 const p = i % 6;
-                const orbR = orbitRadii[p] + (shapeRng() - 0.5) * 0.008;
-                const a = (Math.floor(i / 6) / Math.max(1, Math.floor(nOrbitDust / 6))) * Math.PI * 2 + (shapeRng() - 0.5) * 0.03;
-                const tp = toTilted(Math.cos(a) * orbR, (shapeRng() - 0.5) * 0.006, Math.sin(a) * orbR);
-                writePt(cursor++, tp[0], tp[1], tp[2], 0, 0.85, 0.5, 2, p + 1, a);
+                const orbR = orbitRadii[p] + (shapeRng() - 0.5) * 0.003;
+                const a = (Math.floor(i / 6) / Math.max(1, Math.floor(nOrbitDust / 6))) * Math.PI * 2 + (shapeRng() - 0.5) * 0.02;
+                const tp = toTilted(Math.cos(a) * orbR, (shapeRng() - 0.5) * 0.003, Math.sin(a) * orbR);
+                writePt(cursor++, tp[0], tp[1], tp[2], 0, 0.85, 0.5, 1.4, p + 1, a);
             }
 
             // 5) Asteroid belt between planets 4 (0.72) and 5 (0.93)
@@ -2594,6 +2598,7 @@
 
         const buildShapeLibrary = async () => {
             const tFetch = performance.now();
+            const nextTick = () => new Promise((r) => setTimeout(r, 0));
             try {
                 const svgTexts = await Promise.all(SHAPE_URLS.map(async (url) => {
                     const res = await fetch(url);
@@ -2601,9 +2606,15 @@
                     return res.text();
                 }));
                 const tBuild = performance.now();
-                const svgShapes = svgTexts.map((txt, idx) => buildShape(txt, SHAPE_COUNT, mulberry32(20261222 + idx * 101)));
+                const svgShapes = [];
+                for (let idx = 0; idx < svgTexts.length; idx++) {
+                    svgShapes.push(buildShape(svgTexts[idx], SHAPE_COUNT, mulberry32(20261222 + idx * 101)));
+                    await nextTick();
+                }
                 const solarShape = buildSolarSystem(SHAPE_COUNT, mulberry32(20261222 + 404));
+                await nextTick();
                 const bpShape = buildBP(SHAPE_COUNT, mulberry32(20261222 + 505));
+                await nextTick();
                 const packed = packShapeLibrary([...svgShapes, solarShape, bpShape], SHAPE_COUNT);
                 packed.buildMs = +(performance.now() - tBuild).toFixed(1);
                 packed.totalMs = +(performance.now() - tFetch).toFixed(1);
@@ -2622,14 +2633,31 @@
                 tearDownCanvas();
             }
         };
+        let shapeBuildStarted = false;
+        const kickShapeBuild = () => {
+            if (shapeBuildStarted) return;
+            shapeBuildStarted = true;
+            window.removeEventListener('scroll', kickShapeBuild);
+            window.removeEventListener('wheel', kickShapeBuild);
+            window.removeEventListener('touchstart', kickShapeBuild);
+            buildShapeLibrary();
+        };
         const scheduleShapeBuild = () => {
             if (morphTestMode) {
-                buildShapeLibrary();
-            } else if ('requestIdleCallback' in window) {
-                requestIdleCallback(() => { buildShapeLibrary(); }, { timeout: 120 });
-            } else {
-                setTimeout(() => { buildShapeLibrary(); }, 10);
+                kickShapeBuild();
+                return;
             }
+            window.addEventListener('scroll', kickShapeBuild, { passive: true, once: true });
+            window.addEventListener('wheel', kickShapeBuild, { passive: true, once: true });
+            window.addEventListener('touchstart', kickShapeBuild, { passive: true, once: true });
+            setTimeout(() => {
+                if (shapeBuildStarted) return;
+                if ('requestIdleCallback' in window) {
+                    requestIdleCallback(kickShapeBuild, { timeout: 1400 });
+                } else {
+                    kickShapeBuild();
+                }
+            }, 950);
         };
         scheduleShapeBuild();
     }
@@ -3649,7 +3677,7 @@
     initLinks();
     initExtras();
     initMotion();
-    setTimeout(() => initScene(), 150);
+    setTimeout(() => initScene(), 320);
     const onNear = (el, fn) => {
         if (!el || !('IntersectionObserver' in window)) { fn(); return; }
         const io = new IntersectionObserver(([e]) => {
