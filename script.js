@@ -660,23 +660,22 @@
         if (lenis) lenis.stop();
         gsap.timeline()
             .to(count, {
-                v: 100, duration: seen ? 0.1 : 0.14, ease: 'power2.inOut',
+                v: 100, duration: seen ? 0.06 : 0.09, ease: 'power2.inOut',
                 onUpdate: () => {
                     countEl.textContent = Math.round(count.v);
                     barEl.style.transform = `scaleX(${count.v / 100})`;
                 },
             })
-            .to('.loader-inner, .loader-bar', { opacity: 0, y: -16, duration: 0.08, ease: 'power2.in' })
+            .to('.loader-inner, .loader-bar', { opacity: 0, y: -16, duration: 0.05, ease: 'power2.in' })
             .addLabel('split')
-            .to('.loader-panel-top', { yPercent: -100, duration: 0.28, ease: 'expo.inOut' }, 'split')
-            .to('.loader-panel-bottom', { yPercent: 100, duration: 0.28, ease: 'expo.inOut' }, 'split')
+            .to('.loader-panel-top', { yPercent: -100, duration: 0.18, ease: 'expo.inOut' }, 'split')
+            .to('.loader-panel-bottom', { yPercent: 100, duration: 0.18, ease: 'expo.inOut' }, 'split')
             .add(() => {
                 if (!introDone) {
                     gsap.timeline()
-                        .fromTo('.hero-status', { opacity: 0.05, y: 8 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 0)
-                        .fromTo('.hero-foot', { opacity: 0.05, y: 12 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 0.05)
-                        .fromTo('.hero-facts > div', { opacity: 0.05, y: 10 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.03, ease: 'power3.out' }, 0.08)
-                        .set('.hero-facts', { opacity: 1 }, 0.08);
+                        .fromTo('.hero-status', { opacity: 0.05, y: 8 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' }, 0)
+                        .fromTo('.hero-facts > div', { opacity: 0.05, y: 10 }, { opacity: 1, y: 0, duration: 0.35, stagger: 0.03, ease: 'power3.out' }, 0.05)
+                        .set('.hero-facts', { opacity: 1 }, 0.05);
                     window.addEventListener('wheel', skipIntro, { passive: true, once: true });
                     window.addEventListener('touchstart', skipIntro, { passive: true, once: true });
                     window.addEventListener('pointerdown', skipIntro, { passive: true, once: true });
@@ -1397,15 +1396,12 @@
         const nameUAttr = new THREE.BufferAttribute(nameU, 1);
         geometry.setAttribute('aName', namePosAttr);
         geometry.setAttribute('aNameU', nameUAttr);
-        if (document.fonts?.status === 'loaded' || !document.fonts?.ready) {
-            fillNamePoints();
-            namePosAttr.needsUpdate = true;
-            nameUAttr.needsUpdate = true;
-        } else {
-            fillNamePoints();
-            namePosAttr.needsUpdate = true;
-            nameUAttr.needsUpdate = true;
+        fillNamePoints();
+        namePosAttr.needsUpdate = true;
+        nameUAttr.needsUpdate = true;
+        if (document.fonts?.ready) {
             document.fonts.ready.then(() => {
+                if (sceneDestroyed) return;
                 fillNamePoints();
                 namePosAttr.needsUpdate = true;
                 nameUAttr.needsUpdate = true;
@@ -2375,7 +2371,7 @@
                 syncLoop();
             });
             syncLoop();
-            setTimeout(() => { if (!sceneDestroyed) initEnhancements(); }, 120);
+            setTimeout(() => { if (!sceneDestroyed) initEnhancements(); }, 250);
         }
         // Phase 28: Pre-baked 3D creature/asteroid binary library + Solar System & Deep Universe + BP -> RGBA32F DataTextures
         const SHAPE_TEX_W = TEX_W;
@@ -3844,7 +3840,7 @@
     initLinks();
     initExtras();
     initMotion();
-    setTimeout(() => initScene(), 320);
+    setTimeout(() => initScene(), 200);
     const onNear = (el, fn) => {
         if (!el || !('IntersectionObserver' in window)) { fn(); return; }
         const io = new IntersectionObserver(([e]) => {

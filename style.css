@@ -585,7 +585,6 @@ main, .footer { position: relative; z-index: 1; overflow-x: clip; }
 /* ---------- Initial states for JS reveals ---------- */
 .js .hero-line { transform: translateY(105%); }
 .js .hero-status,
-.js .hero-foot,
 .js .hero-facts { opacity: 0.05; }
 
 /* ---------- Responsive ---------- */
