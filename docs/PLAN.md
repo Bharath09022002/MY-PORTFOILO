@@ -351,3 +351,163 @@ Shared rules for 18-21: keep the part-id scheme and the attributes `aDragon`/`aL
   - Lighthouse against the **production build** (`npm run build`, serve `dist/` e.g. `npx serve dist -l 5600`), desktop preset.
 - Output: script.js, .gitignore
 - Gate: G0 + Lighthouse on `dist/`: accessibility >= 95, performance >= 80 (paste scores; if < 80, paste the top 3 TBT/LCP items and mark UNVERIFIED, not DONE). Smoothness check: sample the head position for 3 s of idle and paste max/avg per-frame step (expect no step > 3x avg). Browser 375x812: dragon recognisable, console errors 0.
+
+---
+
+# Phases 18-21 result: rejected by the user 2026-12-14
+Screenshot after Phase 21 (indigo theme): the dragon built in code reads as a lizard. Building creatures from primitives in code does not give a recognisable silhouette at particle density. Do not iterate on the procedural dragon further.
+
+# Morphing particle creatures (Phases 22-26)
+
+User request 2026-12-14:
+1. The dragon must clearly look like a dragon.
+2. When scrolling, the dragon covers the whole screen.
+3. On the following sections it transforms: **dragon -> lion -> eagle -> butterfly -> solar system -> "BP"**.
+
+## Approach (decided by Claude)
+- **Shapes come from professional silhouette artwork, not code primitives.** Each creature is an SVG silhouette, rasterised to an offscreen canvas, sampled into particles and "inflated" into 2.5D volume (depth from a distance transform), so it is lit like a sculpture. Silhouettes are what make an animal instantly recognisable; this is how particle-morph sites get crisp shapes.
+- **Source:** game-icons.net by Lorc, **CC BY 3.0** (credit required). One artist, so all shapes share a consistent style. Raw SVG files verified to exist on 2026-12-14 (512x512, white path on a black background rect):
+  | Shape | File | Note |
+  |---|---|---|
+  | Dragon | https://raw.githubusercontent.com/game-icons/icons/master/lorc/wyvern.svg | front-facing dragon with wings spread |
+  | Lion | https://raw.githubusercontent.com/game-icons/icons/master/lorc/lion.svg | lion head in profile with mane |
+  | Eagle | https://raw.githubusercontent.com/game-icons/icons/master/lorc/eagle-emblem.svg | heraldic eagle with wings spread |
+  | Butterfly | https://raw.githubusercontent.com/game-icons/icons/master/lorc/butterfly.svg | butterfly |
+  - Each file's **first** `<path d="M0 0h512v512H0z"/>` is the black background: remove it, and keep only the white `fill="#fff"` path.
+  - Credit line in the footer: `Creature silhouettes by Lorc, game-icons.net (CC BY 3.0)`, linked; plus README "Credits".
+- **Solar system** and **BP** are generated in code (a real 3D orbit system; BP from the existing Phase 6 text sampling).
+- **Limits (be honest in STATUS):** silhouettes are 2.5D: they look best facing the camera; keep rotation within +/- 25 degrees yaw. The lion is a head with mane, not a full body (the source art).
+- The procedural dragon (Phases 10, 18-20: spine, `uSpine*`, `aLocal`, `aNormal`, part ids, SDF head, legs, fins, whiskers, history buffer) is **removed**. Keep the Phase 7 governor, Phase 9 hero layout, Phase 3-5 section effects, and the theme colours.
+
+Shared rules for 22-26: WebGL2 is required for the full effect (float data textures); WebGL1 or no WebGL = DOM-only fallback. Deterministic sampling (seeded PRNG). No new CDN hosts.
+
+## Phase 22: Shape library — SVG to particle targets
+- Inputs: the 4 SVG URLs above, the Phase 6 BP text sampling (`monoHits`), script.js `initScene()`.
+- Work:
+  - Add `public/shapes/dragon.svg`, `lion.svg`, `eagle.svg`, `butterfly.svg` (fetched from the URLs above, background rect removed, nothing else changed). Add them to the sw.js precache list and bump VERSION.
+  - `buildShape(svgUrl, count)`: fetch -> `Path2D(d)` -> fill white on an offscreen 512x512 canvas -> read alpha.
+    - **Sampling:** 72% interior (stratified grid with jitter, deterministic), 28% on the silhouette edge (alpha-boundary pixels, so the outline is crisp and recognisable). Fine inner details (eyes, feather lines, the mane's negative space) must survive: sample at full 512 resolution.
+    - **Inflate to 3D:** chamfer distance transform of the mask (2-pass, in JS); depth `z = ±k * sqrt(d / dmax)` (k ~0.45 world units, points alternate front/back shell); normal from the gradient of the depth field. Centre the shape and normalise to height 1.
+    - Output per shape: positions (xyz) + normal (xyz) + a tone per point (edge points = tone 0 bright, interior = 1, deep/back = 2).
+  - `buildSolarSystem(count)`: sun = dense Fibonacci sphere (r 0.22, tone 0) with a corona halo; 6 planets (radii 0.03-0.08) on orbits 0.35-1.1, one with a ring; orbit-path dust lines (sparse points along each ellipse, tilt 12 degrees); asteroid belt between planets 4 and 5. Per point store `orbitId` and `phase` for animation.
+  - `buildBP(count)`: reuse `monoHits`, with an inflate step like the silhouettes.
+  - All 6 shapes packed into **one RGBA32F DataTexture** for positions (xyz + tone) and one for normals (xyz + orbit/flag), layout `width = 256`, `rows = ceil(COUNT/256) * 6`. Shape order: 0 dragon, 1 lion, 2 eagle, 3 butterfly, 4 solar, 5 BP.
+  - Build at idle time after first paint (`requestIdleCallback` with a timeout fallback); total build time logged to STATUS (target < 300 ms desktop).
+- Output: public/shapes/*.svg, script.js, sw.js
+- Gate: G0 + citations: `buildShape` (edge + interior sampling, distance transform, inflate), `buildSolarSystem`, the DataTexture packing. `ls public/shapes` -> 4 files; `grep -c "M0 0h512v512H0z" public/shapes/*.svg` -> 0 for every file. Paste the build time. A temporary debug render (removed before commit) of each shape: state that all 6 are recognisable.
+
+## Phase 23: Morph engine (replaces the dragon system)
+- Inputs: Phase 22 textures, the particle material/shader, the render loop.
+- Work:
+  - Remove the procedural dragon and its attributes/uniforms/controllers completely. `grep -nE "uSpine|aLocal|aDragon|dragonPos|DRAGON_" script.js` -> empty.
+  - Particle pool: desktop COUNT 20000 (smaller base size than today, so shapes look dense and fine), mobile 7000, perf-low 4000. Attributes per particle: `aIndex` (texel coordinate), `aRand`. Everything else comes from the textures.
+  - Uniforms: `uFrom`, `uTo` (shape ids), `uMorph` 0..1, `uShapeScale`, `uShapePos` (vec3), `uShapeRot` (yaw/pitch), `uBurst` 0..1 (screen-cover factor, Phase 24).
+  - **Transition look:** each particle has a delay `aRand * 0.35`; local t eased; the path is not a straight lerp: add **curl-noise swirl** with amplitude `sin(pi * t) * 0.9`, plus a slight outward explosion, so particles stream like a vortex and re-assemble.
+  - **Idle life per shape** (vertex shader, by shape id, applied with weight 1 at rest):
+    - dragon: wing flap: points with `|x| > 0.18` rotate around a hinge axis near the shoulders, angle `sin(t*2.2)*0.35*smoothstep(0.18, 0.5, |x|)`; slight head bob; ember sparks from the mouth (2% of particles loop upward and fade).
+    - lion: mane ripple (points beyond 0.6 of the radius from the face centre move radially with a travelling wave); breathing scale.
+    - eagle: wing flap, slower and wider, with feather-tip trailing lag.
+    - butterfly: fast wing flap by rotating each half around x = 0 (y-axis rotation, ±55 degrees), a fluttering path.
+    - solar: planets orbit by `orbitId`/`phase` at different speeds; the sun pulses; the ring rotates.
+    - BP: gentle shimmer (alpha only).
+  - **Lighting:** from the texture normals: key light + accent rim (as in Phase 18); edge tone brightest so the silhouette pops on dark and light themes (keep the Phase 10 blending switch per theme).
+  - Cursor: the existing repel stays (radius scaled to shape size).
+- Output: script.js
+- Gate: G0 + removal grep empty + citations: texture fetch in the vertex shader, curl-noise transition, per-shape idle branches. Browser: a dev helper (`?morphTest=1`, removed before commit or kept behind that flag only) cycles 0->5 every 3 s; state that each transition swirls and lands on a recognisable shape, on indigo and paper.
+
+## Phase 24: Scroll choreography — full-screen moments
+- Inputs: Phase 23 engine, the existing ScrollTriggers per section, Lenis, `uTextCol` rule.
+- Work:
+  - Section -> shape map: `#home` dragon -> `#about` lion -> `#services` eagle -> `#experience` butterfly -> `#skills` + `#projects` solar system (planets keep orbiting during the projects pin; the system rotates slowly with track progress) -> `#process` solar system collapses into the sun (a bright star; particles spiral inward) -> `#contact` the star explodes into **BP** (existing finale position).
+  - **Screen cover:** every transition between two sections is scrubbed: in the first half the current shape **scales up past the viewport** (`uShapeScale` so its bounding box is >= 1.4x the viewport diagonal) while moving toward the camera, so the particles sweep across the whole screen; the camera passes through the cloud (particles near the camera fade by distance to avoid big blobs); in the second half the cloud re-forms into the next shape at its resting place. Hero -> About is the signature moment: the dragon flaps toward the camera and fills the screen, then dissolves into the lion.
+  - Resting placement: beside the content, in the free column per section (right side for left-aligned sections; measure each section's content box on ScrollTrigger refresh). Text-column dimming (`uTextCol`) stays.
+  - Fully scrubbed and reversible (scrolling up reverses morphs). Lenis keeps it smooth; apply a smoothDamp (0.25 s) on `uMorph` and `uShapeScale` so fast scrolling never snaps.
+  - Hero intro (replaces the Phase 11 dragon-writing): after the loader, particles stream in from all sides and form the dragon; the dragon's mouth (record the mouth point in the SVG's coordinates in STATUS) breathes a stream of particles that sweeps left to right and writes the name, then the particle name cross-fades to the DOM h1 (same hand-off as Phase 11; keep the sessionStorage short version and skip-on-input).
+- Output: script.js
+- Gate: G0 + citations: the section -> shape map, the screen-cover scale tween, the near-camera fade, the morph smoothDamp, the dragon-breath writing. Browser 1600x900: scroll top -> bottom -> top; state the shape seen at each section, that each transition covers the full screen, and that reversing works; console errors 0. Indigo + paper.
+
+## Phase 25: Credits, fallbacks, cleanup
+- Inputs: Phases 22-24.
+- Work:
+  - Footer credit line + README Credits (see Approach).
+  - Mobile (< 1024px): 7000 particles; shapes centred behind content at 35% alpha; screen-cover moments kept but shorter.
+  - `perf-low`: 4000 particles, no curl swirl (straight eased lerp), idle animation at half rate.
+  - `reduceMotion`: no morph animation: each section shows its shape as a static frame, cross-faded by opacity; no screen cover; name shown at once.
+  - No WebGL2 / texture float unsupported / SVG fetch fails: canvas removed, DOM site intact, no uncaught errors.
+  - Governor levels: curl swirl off -> COUNT drawRange -35% -> drop composer -> halve DPR.
+  - Remove `lh.json` from the repo root and add it to .gitignore.
+- Output: index.html, README.md, script.js, style.css, .gitignore
+- Gate: G0 + citations: footer credit, fallbacks per mode, governor levels. Browser 375x812: shapes visible behind content, console errors 0. Block `/public/shapes/` in devtools: the site still works with no uncaught errors.
+
+## Phase 26: Performance gate (production build)
+- Inputs: Phases 22-25.
+- Work: `npm run build`, serve `dist/` (e.g. `npx serve dist -l 5600`), Lighthouse desktop preset. Fix the top offenders if needed (e.g. defer the shape build until after LCP, lower the desktop COUNT to 16000).
+- Output: script.js (only if fixes are needed)
+- Gate: Lighthouse on `dist/`: accessibility >= 95, performance >= 80 (paste scores; if < 80 after one round of fixes, paste the top 3 TBT/LCP items and mark UNVERIFIED, not DONE). Smoothness: sample `uMorph` and the particle centroid over a scripted 3 s scroll; paste the max/avg per-frame step (no step > 3x avg).
+
+---
+
+# High-Definition 3D Particle Storytelling (Phases 27-32)
+
+User request 2026-12-15:
+1. **Definition first**: crisper micro-dot rendering, stronger 3D depth shading, and zero mushy bloom haloing shapes.
+2. **Real 3D animals made of particles**: replace flat 2D SVG icons with true 3D rigged/sculpted animal meshes (`Dragon`, `Lion`, `Elephant`) sampled in 3D with sharp crease/ridge weighting.
+3. **Full visual sequence**:
+   - Loading -> **Dragon** arrives, **spits fire** -> fire sweeps across hero and forges **"Bharath Parthipan"**
+   - Scroll -> **Lion** arrives at `#about` and **roars** (jaw open, mane ripple, acoustic particle shockwave)
+   - `#services` -> **Charging Elephant breaks `.service` cards** (scrubbed fracture shards + impact shake, locking back readable)
+   - `#experience` -> **Breaking `.timeline-item` cards detach into 3D rocky asteroids** -> stream into the **3D Solar System & deep Universe** (`#skills` / `#projects`) -> `#process` singularity collapse -> `#contact` `"BP"`.
+
+## Phase 27: Definition & Depth First (Core Renderer Upgrade)
+- Inputs: `script.js` WebGL2 particle renderer & composer.
+- Work:
+  - Raise particle density (`48,000` desktop, `16,000` mobile, `6,000` `perf-low`) with tighter micro-point scale (`1.38 * dpr` desktop) and crisp sprite edge (`smoothstep(0.5, 0.34, d)`).
+  - Raise `UnrealBloomPass` threshold (`~0.78`, lower radius `~0.28`) so bloom selectively lights embers, eyes, solar corona, and roar shockwaves without blurring body anatomy.
+  - Sharpen 3D depth perception: crease darkening, directional key + back-rim contrast, front/back occlusion fade, and safe 3D parallax (`±42°` yaw).
+- Output: `script.js`
+- Gate: G0 + visual comparison showing noticeably crisper outlines and 3D depth separation on Indigo & Paper themes.
+
+## Phase 28: Real 3D Particle Animals + Pre-Baked Binary Library
+- Inputs: verified open-licensed `.glb` meshes in `assets-src/` (gitignored):
+  - Dragon: `Mesh2Motion` (`CC0 1.0`) `model.glb` + `fire-breath.glb` + `fly-flap.glb`
+  - Lion: `Wildfire Games 0 A.D.` (`CC BY-SA 3.0`) `fauna-lion.glb`
+  - Elephant: `AnimalAnimator` (`CC BY 4.0`) `african-elephant-bull-rigged-animated.glb` (or `0 A.D.` `fauna-elephant-african-bush.glb`)
+- Work:
+  - Offline bake script `scripts/bake-creatures.mjs` (`GLTFLoader` + surface + dihedral ridge/edge sampler) extracts dual poses (`rest` + `action`: fire-breath/roar/charge) + `partId` + exact 3D normals into compact `.bin` buffers in `public/shapes/` (`dragon.bin`, `lion.bin`, `elephant.bin`, `asteroids.bin`).
+  - Runtime decoder in `script.js` unpacks `.bin` into WebGL2 `RGBA32F` DataTextures in a few milliseconds (removing heavy runtime SVG chamfer DT CPU work).
+  - Update footer & README attribution cleanly; update `sw.js` precache list.
+- Output: `scripts/bake-creatures.mjs`, `public/shapes/*.bin`, `script.js`, `sw.js`, `index.html`, `README.md`, `.gitignore`
+- Gate: G0 + debug render verifies real 3D Dragon, Lion, Elephant, and Asteroids from angled views (all clearly anatomical & recognisable), `0` console errors.
+
+## Phase 29: Hero — Loader -> 3D Dragon -> Fire Breath Forges Name
+- Inputs: `dragon.bin` (with `poseAction` fire-breath pose & mouth origin), `#home` hero timeline.
+- Work:
+  - After preloader panels split, particles swirl into the 3D winged Dragon on the right.
+  - Dragon turns toward left text column, transitions into open-jaw fire pose (`uAction`), and launches a turbulent volumetric fire stream (bright core + orange sparks + upward heat embers) sweeping left-to-right to forge `"Bharath Parthipan"`, smoothly handing off to DOM `<h1>`.
+- Output: `script.js`
+- Gate: G0 + hero screenshots showing fire stream mid-breath & forged name cleanly matching DOM `<h1>`.
+
+## Phase 30: Scroll to `#about` — Lion Arrival & Roar
+- Inputs: `lion.bin` (`idle` + `attack_melee` roar pose), `#about` ScrollTrigger.
+- Work:
+  - Full-screen vortex transition from `#home` Dragon into full-body 3D Lion beside `#about`.
+  - When `#about` settles (or scrolls past entry), trigger reversible Roar sequence: head lifts, jaw opens (`uAction`), volumetric mane ripples radially, and an expanding acoustic shockwave ring of particles pulses outward.
+- Output: `script.js`
+- Gate: G0 + browser 1600x900 verifying roar pose + shockwave ring + smooth reversal on scroll up.
+
+## Phase 31: `#services` — Charging Elephant Breaking the Cards
+- Inputs: `elephant.bin` (`idle` + `charge` pose), `index.html` `.service` cards, `style.css`.
+- Work:
+  - Morph from Lion into 3D Charging Elephant (flared ears, tusks, swinging trunk).
+  - Scrubbed ScrollTrigger ties elephant lunge + trunk strike + subtle micro-shake & particle debris burst to `.service` cards splitting along 3D CSS fracture shards (`clip-path` + glowing seam cracks) and snapping cleanly back into interactive cards.
+- Output: `script.js`, `style.css` (and `index.html` only if shard layers need inner wrapper markup)
+- Gate: G0 + browser verifying card break impact + intact readable/clickable cards after settling + reverse on scroll up.
+
+## Phase 32: `#experience` -> Universe — Breaking Cards Become Asteroids -> Solar System & Deep Universe
+- Inputs: `asteroids.bin`, upgraded Solar System & Universe layers, `#experience` / `#skills` / `#projects` / `#process` / `#contact`.
+- Work:
+  - `#experience` `.timeline-item` cards fracture/shed crisp glowing outlines that transform directly into tumbling rocky 3D asteroids orbiting the timeline.
+  - Scrolling into `#skills` + `#projects` pulls asteroids onto orbital paths and expands into a rich 3D Solar System + deep-space Universe (layered solar prominences, dual-band Saturn rings, asteroid belt from `#experience` rocks, multi-depth parallax starfield + nebula), then collapses into `#process` singularity star -> `#contact` `"BP"`.
+  - Run full verification + smoothness check + Lighthouse production audit and update `docs/STATUS.md`.
+- Output: `script.js`, `style.css`, `docs/STATUS.md`
+- Gate: G0 + full top->bottom->top walkthrough + smoothness `<= 3x avg` + Lighthouse production scores & updated `STATUS.md`.

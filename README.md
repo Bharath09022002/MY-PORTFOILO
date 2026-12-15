@@ -43,4 +43,6 @@ Quick navigation: press Ctrl/⌘ + K or `/` on the site.
 - **AI knowledge:** `api/_profile.js` is everything the chat knows. Update it whenever the site changes.
 
 ## Credits
-- Creature silhouettes (`dragon.svg`, `lion.svg`, `eagle.svg`, `butterfly.svg`) by [Lorc, game-icons.net](https://game-icons.net), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- Dragon 3D rig & animation (`dragon.bin`) by [Mesh2Motion](https://mesh2motion.org) ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).
+- Lion 3D mesh (`lion.bin`) by [Wildfire Games / 0 A.D.](https://www.wildfiregames.com) ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)).
+- African Elephant 3D anatomical rig (`elephant.bin`) by [AnimalAnimator](https://github.com/animalanimator/african-elephant-rig-blender) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).

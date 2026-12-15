@@ -243,6 +243,11 @@
         velocity: 0,
         write: 1,
         writeFade: 0,
+        dragonAct: 0,
+        lionRoar: 0,
+        roarWave: 0,
+        eleAct: 0,
+        impact: 0,
         projectProg: 0,
         ready: false,
         onReady: null,
@@ -591,13 +596,15 @@
             intro
                 .to(scene3d, { intro: 0, duration: 0.4, ease: 'power2.out' }, 0)
                 .fromTo(scene3d, { camZ: 13 }, { camZ: 9, duration: 0.9, ease: 'power3.out' }, 0)
-                .to(scene3d, { write: 1, duration: 2.35, ease: 'none' }, 0)
+                .to(scene3d, { dragonAct: 1, duration: 0.35, ease: 'power2.out' }, 0)
+                .to(scene3d, { write: 1, duration: 2.35, ease: 'none' }, 0.08)
                 .add(() => {
                     root.classList.remove('hero-writing');
-                }, 2.35)
-                .to(scene3d, { writeFly: 0, duration: 0.8, ease: 'power2.inOut' }, 2.35)
-                .to(scene3d, { writeFade: 0, duration: 1.1, ease: 'power2.inOut' }, 2.45)
-                .set('.mask', { overflow: 'visible' }, 2.4);
+                }, 2.42)
+                .to(scene3d, { dragonAct: 0, duration: 0.75, ease: 'power2.inOut' }, 2.35)
+                .to(scene3d, { writeFly: 0, duration: 0.8, ease: 'power2.inOut' }, 2.42)
+                .to(scene3d, { writeFade: 0, duration: 1.1, ease: 'power2.inOut' }, 2.5)
+                .set('.mask', { overflow: 'visible' }, 2.45);
         } else {
             intro
                 .to(scene3d, { intro: 0, duration: 0.7, ease: 'power3.inOut' }, 0)
@@ -634,6 +641,7 @@
             scene3d.write = 1;
             scene3d.writeFade = 0;
             scene3d.writeFly = 0;
+            scene3d.dragonAct = 0;
             if (heroTitle) requestAnimationFrame(() => { heroTitle.style.transition = ''; });
             ensureBelowFold?.();
         };
@@ -735,12 +743,25 @@
             });
         });
 
-        // 4. Hero exit: dragon dashes forward with flared mane leading toward About
+        // 4b. Lion roar sequence when #about settles
+        let roarTl = null;
         ScrollTrigger.create({
-            trigger: '#home',
-            start: 'top top',
-            end: 'bottom 55%',
-            onLeave: () => { scene3d.dash = 1; },
+            trigger: '#about',
+            start: 'top 62%',
+            onEnter: () => {
+                roarTl?.kill();
+                scene3d.roarWave = 0;
+                roarTl = gsap.timeline()
+                    .to(scene3d, { lionRoar: 1, duration: 0.35, ease: 'power2.out' }, 0)
+                    .to(scene3d, { roarWave: 1, duration: 1.15, ease: 'power2.out' }, 0.12)
+                    .to(scene3d, { lionRoar: 0, duration: 0.9, ease: 'power2.inOut' }, 0.9)
+                    .set(scene3d, { roarWave: 0 }, 1.3);
+            },
+            onLeaveBack: () => {
+                roarTl?.kill();
+                scene3d.lionRoar = 0;
+                scene3d.roarWave = 0;
+            },
         });
 
         // 5. About statement lights up word by word
@@ -773,13 +794,32 @@
             .fromTo('.interlude-caption', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.8 }, 0.3)
             .to('.interlude-caption', { opacity: 0, y: -30, duration: 0.6 }, '-=0.8');
 
-        // 6c. Services: cards slide up and stack, older ones sink back
+        // 6c. Services: Charging Elephant breaks/cracks cards on impact
         const services = gsap.utils.toArray('.service');
         services.forEach((card, i) => {
             card.style.setProperty('--i', i);
+            const crackSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            crackSvg.setAttribute('class', 'card-cracks');
+            crackSvg.setAttribute('viewBox', '0 0 400 220');
+            crackSvg.setAttribute('preserveAspectRatio', 'none');
+            crackSvg.setAttribute('aria-hidden', 'true');
+            crackSvg.innerHTML = '<path d="M214 0 L196 46 L228 96 L186 154 L208 220 M196 46 L112 72 L68 58 M228 96 L318 122 L364 104 M186 154 L98 182"/>';
+            card.appendChild(crackSvg);
+
             gsap.fromTo(card, { y: 140, rotationX: -22, opacity: 0, transformPerspective: 1100 }, {
                 y: 0, rotationX: 0, opacity: 1, ease: 'power2.out',
-                scrollTrigger: { trigger: card, start: 'top bottom', end: 'top 60%', scrub: 1 },
+                scrollTrigger: {
+                    trigger: card, start: 'top bottom', end: 'top 52%', scrub: 1,
+                    onUpdate: (self) => {
+                        const hit = Math.max(0, Math.sin(Math.PI * Math.max(0, (self.progress - 0.35) / 0.65)));
+                        card.style.setProperty('--crack', (hit * 0.95).toFixed(2));
+                        card.classList.toggle('is-struck', hit > 0.25);
+                        if (hit > 0.2) {
+                            scene3d.eleAct = Math.max(scene3d.eleAct, hit);
+                            scene3d.impact = Math.max(scene3d.impact, hit);
+                        }
+                    },
+                },
             });
             const next = services[i + 1];
             if (next) {
@@ -789,14 +829,55 @@
                 });
             }
         });
+        ScrollTrigger.create({
+            trigger: '#services',
+            start: 'top 75%',
+            end: 'bottom 25%',
+            scrub: 0.5,
+            onUpdate: (self) => {
+                scene3d.eleAct = Math.sin(Math.PI * self.progress);
+                scene3d.impact = Math.sin(Math.PI * Math.min(1, Math.max(0, (self.progress - 0.15) / 0.7)));
+            },
+            onLeave: () => { scene3d.eleAct = 0; scene3d.impact = 0; },
+            onLeaveBack: () => { scene3d.eleAct = 0; scene3d.impact = 0; },
+        });
 
-        // 8. Timeline line draws and each dot lights as it's reached
+        // 8. Timeline line draws and each card shatters rock shards into the asteroid stream
         gsap.fromTo(progress, { scaleY: 0 }, {
             scaleY: 1, ease: 'none',
             scrollTrigger: { trigger: timeline, start: 'top 65%', end: 'bottom 60%', scrub: true },
         });
-        gsap.utils.toArray('.timeline-item').forEach((item) => {
-            ScrollTrigger.create({ trigger: item, start: 'top 62%', toggleClass: 'is-lit' });
+        gsap.utils.toArray('.timeline-item').forEach((item, idx) => {
+            const cardEl = item.querySelector('.timeline-card');
+            if (cardEl) {
+                const shards = document.createElement('div');
+                shards.className = 'card-shards';
+                shards.setAttribute('aria-hidden', 'true');
+                const offsets = [
+                    ['85%', '12%', '140px', '-80px', '110deg'],
+                    ['92%', '44%', '190px', '-24px', '-95deg'],
+                    ['76%', '84%', '160px', '75px', '145deg'],
+                    ['18%', '10%', '-110px', '-90px', '-120deg'],
+                    ['10%', '72%', '-125px', '65px', '85deg'],
+                    ['52%', '6%', '65px', '-130px', '-75deg'],
+                ];
+                shards.innerHTML = offsets.map(([l, t, sx, sy, sr]) =>
+                    `<span class="card-shard" style="left:${l};top:${t};--sx:${sx};--sy:${sy};--sr:${sr}"></span>`
+                ).join('');
+                cardEl.appendChild(shards);
+            }
+            ScrollTrigger.create({
+                trigger: item, start: 'top 64%',
+                onEnter: () => {
+                    item.classList.add('is-lit');
+                    item.classList.remove('is-shattered');
+                    void item.offsetWidth;
+                    item.classList.add('is-shattered');
+                },
+                onLeaveBack: () => {
+                    item.classList.remove('is-lit', 'is-shattered');
+                },
+            });
             gsap.fromTo(item.querySelector('.timeline-card'), { x: 60, opacity: 0 }, {
                 x: 0, opacity: 1, ease: 'power2.out',
                 scrollTrigger: { trigger: item, start: 'top 90%', end: 'top 60%', scrub: 1 },
@@ -1170,7 +1251,7 @@
         const isMobileViewport = () => window.innerWidth < 1024;
         const isCompactMode = () => isMobileViewport() || root.classList.contains('perf-low');
         const isMobile = isMobileViewport();
-        const COUNT = lowEnd ? 4000 : (isMobile ? 7000 : 16000);
+        const COUNT = lowEnd ? 6000 : (isMobile ? 15000 : 44000);
         const TEX_W = 256;
         const ROWS_PER_SHAPE = Math.ceil(COUNT / TEX_W);
 
@@ -1465,6 +1546,7 @@
         const morphTestMode = new URLSearchParams(window.location.search).has('morphTest');
         const uniforms = {
             uPosTex: { value: placeholderTex },
+            uActTex: { value: placeholderTex },
             uNormTex: { value: placeholderTex },
             uTexW: { value: TEX_W },
             uRowsPer: { value: ROWS_PER_SHAPE },
@@ -1473,6 +1555,12 @@
             uFrom: { value: 0 },
             uTo: { value: 0 },
             uMorph: { value: 0 },
+            uActFrom: { value: 0 },
+            uActTo: { value: 0 },
+            uRoarWave: { value: 0 },
+            uImpact: { value: 0 },
+            uDragonMouth: { value: new THREE.Vector3(-0.2925, -0.2732, 0.4252) },
+            uLionMouth: { value: new THREE.Vector3(-0.2908, 0.0820, 0.2861) },
             uCollapse: { value: 0 },
             uWrite: { value: 1 },
             uWriteFade: { value: 0 },
@@ -1489,7 +1577,7 @@
             uMobileAlpha: { value: isMobileViewport() ? 0.35 : 1 },
             uJourneyMix: { value: 0 },
             uTextCol: { value: textColBounds },
-            uSize: { value: (small ? 2.15 : 1.92) * dpr },
+            uSize: { value: (small ? 1.52 : 1.32) * dpr },
             uC0: { value: new THREE.Color() },
             uC1: { value: new THREE.Color() },
             uC2: { value: new THREE.Color() },
@@ -1510,6 +1598,7 @@
                 attribute vec3 aName;
                 attribute float aNameU;
                 uniform sampler2D uPosTex;
+                uniform sampler2D uActTex;
                 uniform sampler2D uNormTex;
                 uniform float uTexW;
                 uniform float uRowsPer;
@@ -1518,6 +1607,12 @@
                 uniform float uFrom;
                 uniform float uTo;
                 uniform float uMorph;
+                uniform float uActFrom;
+                uniform float uActTo;
+                uniform float uRoarWave;
+                uniform float uImpact;
+                uniform vec3 uDragonMouth;
+                uniform vec3 uLionMouth;
                 uniform float uCollapse;
                 uniform float uWrite;
                 uniform float uWriteFade;
@@ -1584,70 +1679,83 @@
                     return vec2((aIndex.x + 0.5) / uTexW, (row + 0.5) / uTotalRows);
                 }
 
-                void applyIdle(float sId, inout vec3 p, inout vec3 n, inout float tone, inout float aMul, float orbInfo) {
+                void applyIdle(float sId, float actW, inout vec3 p, inout vec3 n, inout float tone, inout float aMul, float orbInfo, float partId) {
                     int sid = int(sId + 0.5);
                     if (sid == 0) {
-                        // Dragon: wing flap around shoulder hinge + subtle head bob + 2% mouth embers
-                        if (aRand > 0.98) {
-                            float cyc = fract(uTime * 0.48 + aRand * 41.0);
+                        // Dragon: organic wingbeats (part 3), head poise, mouth embers (2.5%)
+                        if (aRand > 0.975) {
+                            float cyc = fract(uTime * 0.55 + aRand * 41.0);
                             float seedA = aRand * 628.0;
-                            p = vec3(0.075, 0.195, 0.05) + vec3(
-                                (0.08 + 0.16 * sin(seedA + uTime * 3.0)) * cyc,
-                                (0.28 + 0.14 * cos(seedA * 1.3)) * cyc,
-                                (0.08 * cos(seedA * 1.7)) * cyc
-                            ) * max(0.25, uAnimRate);
-                            n = vec3(0.0, 0.4, 0.9);
+                            p = uDragonMouth + vec3(
+                                -(0.16 + 0.22 * abs(sin(seedA + uTime * 3.0))) * cyc,
+                                (0.24 + 0.14 * cos(seedA * 1.3)) * cyc,
+                                (0.10 * cos(seedA * 1.7)) * cyc
+                            ) * max(0.3, uAnimRate);
+                            n = vec3(-0.3, 0.4, 0.85);
                             tone = 0.0;
-                            aMul *= (1.0 - smoothstep(0.55, 1.0, cyc)) * 1.25;
+                            aMul *= (1.0 - smoothstep(0.55, 1.0, cyc)) * 1.35;
                             return;
                         }
-                        float ax = abs(p.x);
-                        float wingW = smoothstep(0.18, 0.46, ax);
-                        if (wingW > 0.001) {
-                            float hingeX = (p.x >= 0.0 ? 1.0 : -1.0) * 0.18;
-                            float flapAng = (p.x >= 0.0 ? 1.0 : -1.0) * sin(uTime * 2.2) * 0.35 * wingW * uAnimRate;
-                            vec2 rxz = rot2(vec2(p.x - hingeX, p.z), flapAng);
-                            p.x = hingeX + rxz.x;
-                            p.z = rxz.y;
-                            n.xz = rot2(n.xz, flapAng);
+                        if (abs(partId - 3.0) < 0.25) {
+                            float wingA = sin(uTime * 2.4) * 0.18 * (1.0 - actW * 0.4) * uAnimRate;
+                            float side = p.z < 0.0 ? -1.0 : 1.0;
+                            p.y += wingA * (0.2 + abs(p.x)) * 0.65;
+                            p.xz = rot2(p.xz, wingA * 0.25 * side);
+                            n.xy = rot2(n.xy, wingA * 0.5);
                         }
-                        float headW = smoothstep(0.08, 0.22, p.y) * (1.0 - smoothstep(0.09, 0.22, ax));
-                        p.y += sin(uTime * 2.4) * 0.014 * headW * uAnimRate;
+                        if (abs(partId - 1.0) < 0.25 || abs(partId - 4.0) < 0.25) {
+                            p.y += sin(uTime * 2.2) * 0.012 * uAnimRate;
+                        }
                     } else if (sid == 1) {
-                        // Lion: mane radial ripple beyond 60% radius + breathing scale
-                        vec2 dFace = p.xy - vec2(0.08, 0.02);
-                        float r = length(dFace);
-                        float maneW = smoothstep(0.32, 0.52, r);
-                        if (maneW > 0.001) {
-                            float ang = atan(dFace.y, dFace.x);
-                            float rip = sin(ang * 5.0 + r * 12.0 - uTime * 3.0) * 0.026 * maneW * uAnimRate;
-                            p.xy += normalize(dFace + vec2(0.0001)) * rip;
+                        // Lion: roaring mane locks wave + radial acoustic shockwave torus!
+                        float roarAmp = 1.0 + actW * 2.6;
+                        if (abs(partId - 3.0) < 0.25) {
+                            vec3 dir = normalize(p - uLionMouth + vec3(0.001));
+                            float rip = sin(uTime * (3.2 + actW * 5.0) + p.y * 14.0 + aRand * 9.0) * 0.022 * roarAmp * uAnimRate;
+                            p += dir * rip;
                         }
-                        p *= 1.0 + 0.018 * sin(uTime * 1.6) * uAnimRate;
+                        p *= 1.0 + 0.018 * sin(uTime * 1.6) * uAnimRate + actW * 0.04;
+                        if (uRoarWave > 0.01 && uRoarWave < 0.99 && aRand > 0.78) {
+                            float th = fract(aRand * 113.7) * 6.2831853;
+                            float ringR = 0.08 + uRoarWave * 1.35;
+                            vec3 ringPt = uLionMouth + vec3(cos(th) * ringR * 0.85, sin(th) * ringR * 0.9, -ringR * 0.35 + sin(th * 2.0) * 0.06);
+                            float waveMix = sin(3.14159265 * uRoarWave);
+                            p = mix(p, ringPt, waveMix * 0.92);
+                            tone = 0.0;
+                            aMul *= 1.25 * (1.0 - smoothstep(0.65, 1.0, uRoarWave));
+                        }
                     } else if (sid == 2) {
-                        // Eagle: slower, wider wing flap with feather-tip trailing lag
-                        float ex = abs(p.x);
-                        float wMask = smoothstep(0.14, 0.50, ex);
-                        if (wMask > 0.001) {
-                            float hingeX = (p.x >= 0.0 ? 1.0 : -1.0) * 0.14;
-                            float eAng = (p.x >= 0.0 ? 1.0 : -1.0) * sin(uTime * 1.5 - ex * 1.35) * 0.44 * wMask * uAnimRate;
-                            vec2 rxz = rot2(vec2(p.x - hingeX, p.z), eAng);
-                            p.x = hingeX + rxz.x;
-                            p.z = rxz.y;
-                            n.xz = rot2(n.xz, eAng);
+                        // Elephant: flared ears sway + trunk charge slam + impact dust burst
+                        if (abs(partId - 3.0) < 0.25) {
+                            float earSway = (sin(uTime * 1.5) * 0.14 + actW * 0.22) * uAnimRate;
+                            p.xz = rot2(p.xz, earSway * (p.x > 0.0 ? -1.0 : 1.0) * 0.4);
+                        }
+                        if (abs(partId - 2.0) < 0.25) {
+                            p.x -= sin(uTime * 2.1) * 0.028 * uAnimRate;
+                        }
+                        if (uImpact > 0.02 && aRand > 0.85) {
+                            vec3 bDir = normalize(p - vec3(-0.35, -0.1, 0.2) + vec3(0.001));
+                            p += bDir * uImpact * (0.28 + fract(aRand * 37.0) * 0.45);
+                            tone = 0.0;
+                            aMul *= 1.1 + uImpact * 0.4;
                         }
                     } else if (sid == 3) {
-                        // Butterfly: fast +/-55 deg flap around x=0 + fluttering path
-                        float bMask = smoothstep(0.02, 0.14, abs(p.x));
-                        float bAng = (p.x >= 0.0 ? 1.0 : -1.0) * sin(uTime * 6.2) * 0.96 * bMask * uAnimRate;
-                        p.xz = rot2(p.xz, bAng);
-                        n.xz = rot2(n.xz, bAng);
-                        p += vec3(cos(uTime * 1.9) * 0.035, sin(uTime * 3.2) * 0.045, sin(uTime * 2.4) * 0.025) * uAnimRate;
+                        // Asteroids: 14 rocky clusters tumbling on slanted orbits around #experience
+                        float rockAng = uTime * (0.18 + fract(partId * 0.37) * 0.22) * uAnimRate;
+                        p = rotAxis(p, normalize(vec3(0.25, 0.92, 0.31)), rockAng);
+                        n = rotAxis(n, normalize(vec3(0.25, 0.92, 0.31)), rockAng);
+                        p.y += sin(uTime * 0.9 + partId * 1.3) * 0.03 * uAnimRate;
                     } else if (sid == 4) {
-                        // Solar system: planets orbit at differing speeds along 12 deg tilted disk + sun pulse + #process collapse spiral
+                        // Solar system + deep universe parallax starfield & nebula
                         float orbId = floor(orbInfo);
                         vec3 orbAxis = vec3(0.0, 0.978148, 0.207912);
-                        if (orbId < 0.5) {
+                        if (orbId > 7.5) {
+                            // Outer deep-space universe stars & spiral nebula clouds
+                            float uAng = uTime * 0.045 * uAnimRate + uCollapse * 0.8;
+                            p = rotAxis(p, vec3(0.18, 0.96, 0.2), uAng);
+                            p *= 1.0 + uBurst * 0.45 - uCollapse * 0.88;
+                            aMul *= 0.65 + 0.35 * sin(uTime * 2.2 + aRand * 47.0);
+                        } else if (orbId < 0.5) {
                             p *= 1.0 + 0.045 * sin(uTime * 2.6) * uAnimRate + 0.35 * uCollapse;
                         } else {
                             float spd = (orbId > 6.5 ? 0.22 : (1.55 / (0.35 + orbId * 0.42))) * uAnimRate;
@@ -1674,26 +1782,30 @@
                     float lt = clamp((uMorph - delay) / 0.65, 0.0, 1.0);
                     float et = lt * lt * (3.0 - 2.0 * lt);
 
-                    vec4 pfRaw = texture2D(uPosTex, shapeUV(uFrom));
-                    vec4 nfRaw = texture2D(uNormTex, shapeUV(uFrom));
-                    vec3 pF = pfRaw.xyz;
+                    vec2 uvF = shapeUV(uFrom);
+                    vec4 pfRaw = texture2D(uPosTex, uvF);
+                    vec4 afRaw = texture2D(uActTex, uvF);
+                    vec4 nfRaw = texture2D(uNormTex, uvF);
+                    vec3 pF = mix(pfRaw.xyz, afRaw.xyz, uActFrom);
                     vec3 nF = nfRaw.xyz;
                     float tF = pfRaw.w;
                     float aF = 1.0;
-                    if (et < 0.999) applyIdle(uFrom, pF, nF, tF, aF, nfRaw.w);
+                    if (et < 0.999) applyIdle(uFrom, uActFrom, pF, nF, tF, aF, nfRaw.w, afRaw.w);
 
                     vec3 pT = pF;
                     vec3 nT = nF;
                     float tT = tF;
                     float aT = aF;
                     if (uMorph > 0.001) {
-                        vec4 ptRaw = texture2D(uPosTex, shapeUV(uTo));
-                        vec4 ntRaw = texture2D(uNormTex, shapeUV(uTo));
-                        pT = ptRaw.xyz;
+                        vec2 uvT = shapeUV(uTo);
+                        vec4 ptRaw = texture2D(uPosTex, uvT);
+                        vec4 atRaw = texture2D(uActTex, uvT);
+                        vec4 ntRaw = texture2D(uNormTex, uvT);
+                        pT = mix(ptRaw.xyz, atRaw.xyz, uActTo);
                         nT = ntRaw.xyz;
                         tT = ptRaw.w;
                         aT = 1.0;
-                        applyIdle(uTo, pT, nT, tT, aT, ntRaw.w);
+                        applyIdle(uTo, uActTo, pT, nT, tT, aT, ntRaw.w, atRaw.w);
                     }
 
                     vec3 baseP = mix(pF, pT, et);
@@ -1707,7 +1819,7 @@
                         baseP += normalize(baseP + vec3(0.001, 0.002, 0.001)) * swirl * (0.28 + 0.35 * uBurst) * uCurlAmp;
                     }
 
-                    // Shape yaw / pitch (+/- 25 deg cap handled on controller)
+                    // Shape yaw / pitch (+/- 35 deg 3D parallax)
                     baseP.xz = rot2(baseP.xz, uShapeRot.x);
                     baseP.yz = rot2(baseP.yz, uShapeRot.y);
                     baseN.xz = rot2(baseN.xz, uShapeRot.x);
@@ -1720,17 +1832,22 @@
                     float gather = clamp(uTexReady * (1.0 - uIntro * (0.65 + 0.35 * aRand)), 0.0, 1.0);
                     p = mix(scatterP, p, gather);
 
-                    // Phase 24: Dragon mouth breath stream writes "Bharath Parthipan" left-to-right on first visit
+                    // Phase 29: Dragon jaw opens & breathes volumetric fire jet to forge "Bharath Parthipan"
                     float breathFlame = 0.0;
                     float writeGlow = 0.0;
                     if (aNameU >= 0.0 && uWriteFade > 0.001) {
                         float rel = clamp((uWrite - aNameU) / 0.14, 0.0, 1.0);
                         if (rel > 0.0) {
-                            float travel = smoothstep(0.0, 0.55, rel);
-                            vec3 mouthP = uShapePos + vec3(0.075, 0.195, 0.05) * uShapeScale;
-                            vec3 targetName = aName + vec3(0.0, 0.0, sin(uTime * 1.6 + aRand * 18.0) * 0.03);
-                            vec3 arcPt = mix(mouthP, targetName, travel) + vec3(0.0, sin(3.14159265 * travel) * 0.65, sin(3.14159265 * travel) * 1.05);
-                            float wMix = smoothstep(0.0, 0.08, rel) * uWriteFade;
+                            float travel = smoothstep(0.0, 0.58, rel);
+                            vec3 dMouthRot = uDragonMouth;
+                            dMouthRot.xz = rot2(dMouthRot.xz, uShapeRot.x);
+                            dMouthRot.yz = rot2(dMouthRot.yz, uShapeRot.y);
+                            vec3 mouthP = uShapePos + dMouthRot * uShapeScale;
+                            vec3 targetName = aName + vec3(0.0, 0.0, sin(uTime * 1.8 + aRand * 18.0) * 0.03);
+                            float jetArc = sin(3.14159265 * travel);
+                            vec3 plume = curlNoise(mix(mouthP, targetName, travel) * 1.45) * jetArc * 0.72;
+                            vec3 arcPt = mix(mouthP, targetName, travel) + vec3(0.0, jetArc * 0.55, jetArc * 0.95) + plume;
+                            float wMix = smoothstep(0.0, 0.07, rel) * uWriteFade;
                             p = mix(p, arcPt, wMix);
                             breathFlame = (1.0 - travel) * uWriteFade;
                             writeGlow = wMix;
@@ -1758,25 +1875,26 @@
                     float camFade = smoothstep(0.45, 2.35, camDist);
                     float edgeBoost = tone < 0.5 ? 1.24 : (tone < 1.5 ? 0.90 : 0.72);
                     float ptScale = mix(1.0, 1.22, uLightMode) * edgeBoost;
-                    gl_PointSize = clamp(uSize * ptScale * (9.0 / max(2.2, camDist)), 1.0, uSize * 3.8);
+                    gl_PointSize = clamp(uSize * ptScale * (9.0 / max(2.2, camDist)), 1.0, uSize * 2.9);
 
                     // Texture normal key light + specular ridge highlight + Fresnel rim
                     vec3 viewDir = normalize(cameraPosition - p);
                     vec3 keyLight = normalize(vec3(-0.6, 0.75, 0.55));
-                    float lit = 0.38 + 0.62 * max(dot(baseN, keyLight), 0.0);
-                    float rim = pow(1.0 - clamp(abs(dot(baseN, viewDir)), 0.0, 1.0), 2.2) * 0.68;
+                    float lit = 0.22 + 0.78 * max(dot(baseN, keyLight), 0.0);
+                    float rim = pow(1.0 - clamp(abs(dot(baseN, viewDir)), 0.0, 1.0), 2.4) * 0.74;
                     vec3 refl = reflect(-keyLight, baseN);
-                    float spec = pow(max(dot(refl, viewDir), 0.0), 14.0) * 0.45;
+                    float spec = pow(max(dot(refl, viewDir), 0.0), 18.0) * 0.55;
                     vec3 cEdge = uC0;
                     vec3 cMid = mix(uC1, uC0, 0.25);
                     vec3 cBack = mix(uC2, uC1, 0.35);
                     vec3 baseCol = tone < 0.5 ? cEdge : (tone < 1.5 ? cMid : cBack);
                     float isEdgeF = 1.0 - smoothstep(0.0, 0.75, tone);
                     vColor = mix(baseCol * lit + uC0 * (rim + spec), uC0 * (1.12 + rim * 0.4 + spec * 0.5), isEdgeF * 0.78);
-                    vColor = mix(vColor, uC0 * 1.25, max(clamp(wave * 1.6, 0.0, 1.0), max(breathFlame, writeGlow * 0.85)));
+                    vec3 fireCol = mix(uC0, mix(vec3(1.0, 0.92, 0.62), vec3(0.95, 0.42, 0.05), uLightMode), breathFlame * 0.88);
+                    vColor = mix(vColor, fireCol * 1.32, max(clamp(wave * 1.6, 0.0, 1.0), max(breathFlame, writeGlow * 0.85)));
 
                     float baseA = (tone < 0.5 ? 0.98 : (tone < 1.5 ? 0.76 : 0.52)) + wave * 0.65 + breathFlame * 0.25 + writeGlow * 0.3;
-                    float backFade = dot(baseN, viewDir) < 0.0 && tone >= 0.5 ? 0.78 : 1.0;
+                    float backFade = dot(baseN, viewDir) < 0.0 && tone >= 0.5 ? 0.56 : 1.0;
                     vAlpha = baseA * backFade * aMul * uTexReady * camFade * mix(1.0, 1.18, uLightMode) * uMobileAlpha;
 
                     float screenX = (gl_Position.x / max(gl_Position.w, 0.001)) * 0.5 + 0.5;
@@ -1790,7 +1908,7 @@
                 varying float vAlpha;
                 void main() {
                     float d = length(gl_PointCoord - 0.5);
-                    float a = smoothstep(0.5, 0.16, d);
+                    float a = smoothstep(0.5, 0.34, d);
                     gl_FragColor = vec4(vColor, a * vAlpha * uOpacity);
                 }
             `,
@@ -1834,9 +1952,9 @@
 
                 bloomPass = new UnrealBloomPass(
                     new THREE.Vector2(window.innerWidth, window.innerHeight),
-                    0.58,
                     0.42,
-                    0.22
+                    0.28,
+                    0.78
                 );
                 bloomPass.enabled = themePalette().mode !== 'light';
                 composer.addPass(bloomPass);
@@ -2096,13 +2214,18 @@
                 }
 
                 const projSpin = Math.abs(curJourneyT - 4.0) < 0.75 ? (scene3d.projectProg - 0.5) * 0.42 : 0;
-                const yawTarget = (pointer.x * 0.22 + tilt.x * 0.26) + projSpin;
-                const pitchTarget = (pointer.y * 0.14 + tilt.y * 0.18);
-                const maxAngle = 0.436; // +/- 25 deg cap for 2.5D silhouettes
+                const yawTarget = (pointer.x * 0.34 + tilt.x * 0.38) + projSpin;
+                const pitchTarget = (pointer.y * 0.22 + tilt.y * 0.24);
+                const maxAngle = 0.61; // +/- 35 deg 3D view rotation
                 uniforms.uShapeRot.value.set(
                     Math.max(-maxAngle, Math.min(maxAngle, yawTarget)),
                     Math.max(-maxAngle, Math.min(maxAngle, pitchTarget))
                 );
+                const actForId = (id) => id === 0 ? scene3d.dragonAct : (id === 1 ? scene3d.lionRoar : (id === 2 ? scene3d.eleAct : (id === 3 ? scene3d.impact : 0)));
+                uniforms.uActFrom.value = actForId(Math.round(uniforms.uFrom.value));
+                uniforms.uActTo.value = actForId(Math.round(uniforms.uTo.value));
+                uniforms.uRoarWave.value = scene3d.roarWave || 0;
+                uniforms.uImpact.value = scene3d.impact || 0;
             }
 
             group.position.set(0, 0, 0);
@@ -2214,7 +2337,7 @@
                             activeDpr = Math.max(1, activeDpr * 0.5);
                             renderer.setPixelRatio(activeDpr);
                             renderer.setSize(window.innerWidth, window.innerHeight, false);
-                            uniforms.uSize.value = (small ? 2.15 : 1.92) * activeDpr;
+                            uniforms.uSize.value = (small ? 1.52 : 1.32) * activeDpr;
                             root.classList.add('perf-low');
                         }
                     }
@@ -2252,22 +2375,21 @@
             syncLoop();
             setTimeout(() => { if (!sceneDestroyed) initEnhancements(); }, 120);
         }
-        // Phase 22/23: Morphing creature shape library (SVG silhouettes + solar system + BP -> RGBA32F DataTextures)
+        // Phase 28: Pre-baked 3D creature/asteroid binary library + Solar System & Deep Universe + BP -> RGBA32F DataTextures
         const SHAPE_TEX_W = TEX_W;
         const SHAPE_COUNT = COUNT;
         const SHAPE_ROWS_PER = Math.ceil(SHAPE_COUNT / SHAPE_TEX_W);
-        const SHAPE_URLS = [
-            '/public/shapes/dragon.svg',
-            '/public/shapes/lion.svg',
-            '/public/shapes/eagle.svg',
-            '/public/shapes/butterfly.svg',
+        const BIN_URLS = [
+            '/public/shapes/dragon.bin',
+            '/public/shapes/lion.bin',
+            '/public/shapes/elephant.bin',
+            '/public/shapes/asteroids.bin',
         ];
 
-        const DT_MAX_PX = 512 * 512;
+        const DT_MAX_PX = monoW * monoH;
         const dtDist = new Int32Array(DT_MAX_PX);
         const dtEdgeIdx = new Int32Array(DT_MAX_PX);
         const dtIntIdx = new Int32Array(DT_MAX_PX);
-        const dtMask512 = new Uint8Array(DT_MAX_PX);
         const dtChosenInt = new Int32Array(SHAPE_COUNT);
         const dtSlotOrder = new Uint32Array(SHAPE_COUNT);
         for (let i = 0; i < SHAPE_COUNT; i++) dtSlotOrder[i] = i;
@@ -2417,24 +2539,34 @@
             return { pos, norm };
         };
 
-        const shapeCanvas = document.createElement('canvas');
-        shapeCanvas.width = 512;
-        shapeCanvas.height = 512;
-        const shapeCtx = shapeCanvas.getContext('2d', { willReadFrequently: true });
-
-        const buildShape = (svgText, count, shapeRng) => {
-            const pathMatches = svgText.match(/\bd="([^"]+)"/g);
-            if (!pathMatches || !shapeCtx) throw new Error('No SVG paths');
-            shapeCtx.clearRect(0, 0, 512, 512);
-            shapeCtx.fillStyle = '#fff';
-            for (let i = 0; i < pathMatches.length; i++) {
-                shapeCtx.fill(new Path2D(pathMatches[i].slice(3, -1)));
+        const unpackCreatureBin = (buf, count) => {
+            const dv = new DataView(buf);
+            const maxPts = Math.floor(buf.byteLength / 16);
+            const pos = new Float32Array(count * 4);
+            const act = new Float32Array(count * 4);
+            const norm = new Float32Array(count * 4);
+            const invPos = 1 / 8000;
+            const invNorm = 1 / 127;
+            for (let i = 0; i < count; i++) {
+                const src = (i % maxPts) * 16;
+                const i4 = i * 4;
+                pos[i4] = dv.getInt16(src, true) * invPos;
+                pos[i4 + 1] = dv.getInt16(src + 2, true) * invPos;
+                pos[i4 + 2] = dv.getInt16(src + 4, true) * invPos;
+                act[i4] = dv.getInt16(src + 6, true) * invPos;
+                act[i4 + 1] = dv.getInt16(src + 8, true) * invPos;
+                act[i4 + 2] = dv.getInt16(src + 10, true) * invPos;
+                norm[i4] = dv.getInt8(src + 12) * invNorm;
+                norm[i4 + 1] = dv.getInt8(src + 13) * invNorm;
+                norm[i4 + 2] = dv.getInt8(src + 14) * invNorm;
+                const meta = dv.getUint8(src + 15);
+                const partId = meta & 15;
+                const tone = (meta >> 4) / 5;
+                pos[i4 + 3] = tone;
+                act[i4 + 3] = partId;
+                norm[i4 + 3] = 0;
             }
-            const img = shapeCtx.getImageData(0, 0, 512, 512).data;
-            for (let i = 0; i < DT_MAX_PX; i++) {
-                dtMask512[i] = img[i * 4 + 3] > 96 ? 1 : 0;
-            }
-            return sampleAndInflateMask(dtMask512, 512, 512, count, shapeRng, 0.30);
+            return { pos, act, norm };
         };
 
         const buildSolarSystem = (count, shapeRng) => {
@@ -2450,11 +2582,12 @@
             const orbitRadii = [0.35, 0.47, 0.59, 0.72, 0.93, 1.09];
             const planetPhases = [0.55, 2.05, 3.65, 5.10, 1.15, 4.15];
 
-            const nSun = Math.round(count * 0.24);
-            const nPlanetsTotal = Math.round(count * 0.36);
-            const nRing = Math.round(count * 0.09);
-            const nOrbitDust = Math.round(count * 0.16);
-            const nBelt = count - nSun - nPlanetsTotal - nRing - nOrbitDust;
+            const nSun = Math.round(count * 0.16);
+            const nPlanetsTotal = Math.round(count * 0.25);
+            const nRing = Math.round(count * 0.08);
+            const nOrbitDust = Math.round(count * 0.12);
+            const nBelt = Math.round(count * 0.09);
+            const nUniverse = count - nSun - nPlanetsTotal - nRing - nOrbitDust - nBelt;
 
             const slotOrder = new Uint32Array(count);
             for (let i = 0; i < count; i++) slotOrder[i] = i;
@@ -2550,19 +2683,46 @@
             }
 
             // 5) Asteroid belt between planets 4 (0.72) and 5 (0.93)
-            for (let i = 0; cursor < count; i++) {
+            for (let i = 0; i < nBelt && cursor < count; i++) {
                 const a = shapeRng() * Math.PI * 2;
                 const r = 0.785 + shapeRng() * 0.075;
                 const y = (shapeRng() - 0.5) * 0.035;
                 const tp = toTilted(Math.cos(a) * r, y, Math.sin(a) * r);
                 writePt(cursor++, tp[0], tp[1], tp[2], Math.cos(a), 0.4, Math.sin(a), i % 3 === 0 ? 1 : 2, 7, a);
             }
-            return { pos, norm };
+
+            // 6) Deep Universe: outer 3-layer parallax starfield + spiral nebula arms (orbitId 8..9)
+            for (let i = 0; cursor < count; i++) {
+                const isNebula = i % 3 === 0;
+                let ux, uy, uz;
+                if (isNebula) {
+                    const arm = i % 2;
+                    const u = Math.pow(shapeRng(), 0.75);
+                    const rad = 0.85 + u * 1.45;
+                    const theta = arm * Math.PI + u * 4.4 + (shapeRng() - 0.5) * (0.45 + 0.55 * u);
+                    ux = Math.cos(theta) * rad;
+                    uy = (shapeRng() - 0.5) * (0.28 + 0.35 * (1 - u));
+                    uz = Math.sin(theta) * rad;
+                } else {
+                    const u = shapeRng() * 2 - 1;
+                    const phi = shapeRng() * Math.PI * 2;
+                    const r = 1.25 + shapeRng() * 1.65;
+                    const rr = Math.sqrt(Math.max(0, 1 - u * u)) * r;
+                    ux = Math.cos(phi) * rr;
+                    uy = u * r * 0.82;
+                    uz = Math.sin(phi) * rr;
+                }
+                const tp = toTilted(ux, uy, uz);
+                const nl = Math.hypot(tp[0], tp[1], tp[2]) || 1;
+                writePt(cursor++, tp[0], tp[1], tp[2], tp[0] / nl, tp[1] / nl, tp[2] / nl, isNebula ? 1 : 0, isNebula ? 8 : 9, shapeRng() * 6.28);
+            }
+            return { pos, act: pos, norm };
         };
 
         const buildBP = (count, shapeRng) => {
             if (!monoMask || !monoHits.length) fillMono();
-            return sampleAndInflateMask(monoMask, monoW, monoH, count, shapeRng, 0.24);
+            const bp = sampleAndInflateMask(monoMask, monoW, monoH, count, shapeRng, 0.24);
+            return { pos: bp.pos, act: bp.pos, norm: bp.norm };
         };
 
         const packShapeLibrary = (shapes, count) => {
@@ -2570,10 +2730,12 @@
             const totalRows = rowsPer * shapes.length;
             const stride = SHAPE_TEX_W * rowsPer * 4;
             const posData = new Float32Array(SHAPE_TEX_W * totalRows * 4);
+            const actData = new Float32Array(SHAPE_TEX_W * totalRows * 4);
             const normData = new Float32Array(SHAPE_TEX_W * totalRows * 4);
             for (let s = 0; s < shapes.length; s++) {
                 const dst = s * stride;
                 posData.set(shapes[s].pos, dst);
+                actData.set(shapes[s].act || shapes[s].pos, dst);
                 normData.set(shapes[s].norm, dst);
             }
             const makeTex = (buf) => {
@@ -2590,8 +2752,10 @@
                 rowsPerShape: rowsPer,
                 totalRows,
                 posData,
+                actData,
                 normData,
                 posTex: makeTex(posData),
+                actTex: makeTex(actData),
                 normTex: makeTex(normData),
             };
         };
@@ -2600,26 +2764,27 @@
             const tFetch = performance.now();
             const nextTick = () => new Promise((r) => setTimeout(r, 0));
             try {
-                const svgTexts = await Promise.all(SHAPE_URLS.map(async (url) => {
+                const binBuffers = await Promise.all(BIN_URLS.map(async (url) => {
                     const res = await fetch(url);
-                    if (!res.ok) throw new Error(`SVG fetch failed (${res.status}): ${url}`);
-                    return res.text();
+                    if (!res.ok) throw new Error(`Mesh fetch failed (${res.status}): ${url}`);
+                    return res.arrayBuffer();
                 }));
                 const tBuild = performance.now();
-                const svgShapes = [];
-                for (let idx = 0; idx < svgTexts.length; idx++) {
-                    svgShapes.push(buildShape(svgTexts[idx], SHAPE_COUNT, mulberry32(20261222 + idx * 101)));
+                const binShapes = [];
+                for (let idx = 0; idx < binBuffers.length; idx++) {
+                    binShapes.push(unpackCreatureBin(binBuffers[idx], SHAPE_COUNT));
                     await nextTick();
                 }
                 const solarShape = buildSolarSystem(SHAPE_COUNT, mulberry32(20261222 + 404));
                 await nextTick();
                 const bpShape = buildBP(SHAPE_COUNT, mulberry32(20261222 + 505));
                 await nextTick();
-                const packed = packShapeLibrary([...svgShapes, solarShape, bpShape], SHAPE_COUNT);
+                const packed = packShapeLibrary([...binShapes, solarShape, bpShape], SHAPE_COUNT);
                 packed.buildMs = +(performance.now() - tBuild).toFixed(1);
                 packed.totalMs = +(performance.now() - tFetch).toFixed(1);
                 scene3d.shapeLib = packed;
                 uniforms.uPosTex.value = packed.posTex;
+                uniforms.uActTex.value = packed.actTex;
                 uniforms.uNormTex.value = packed.normTex;
                 uniforms.uRowsPer.value = packed.rowsPerShape;
                 uniforms.uTotalRows.value = packed.totalRows;

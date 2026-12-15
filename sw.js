@@ -1,17 +1,17 @@
 // Offline support. Pages: network first, cached copy when offline.
 // Static files and CDN libraries: cache first, refreshed in the background.
 // /api is never cached. Bump VERSION to drop old caches after a deploy that renames files.
-const VERSION = 'bp-v3';
+const VERSION = 'bp-v4';
 const PRECACHE = [
     '/',
     '/style.css',
     '/script.js',
     '/manifest.webmanifest',
     '/public/icons/icon-192.png',
-    '/public/shapes/dragon.svg',
-    '/public/shapes/lion.svg',
-    '/public/shapes/eagle.svg',
-    '/public/shapes/butterfly.svg',
+    '/public/shapes/dragon.bin',
+    '/public/shapes/lion.bin',
+    '/public/shapes/elephant.bin',
+    '/public/shapes/asteroids.bin',
 ];
 const CDN = ['unpkg.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
