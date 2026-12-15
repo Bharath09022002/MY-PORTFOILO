@@ -1130,11 +1130,28 @@
             renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
         } catch (err) {
             canvas.remove();
+            scene3d.onReady?.();
             return;
         }
-        if (!renderer.capabilities.isWebGL2) {
+        const gl = renderer.getContext();
+        let floatTexOk = !!renderer.capabilities.isWebGL2;
+        if (floatTexOk && gl) {
+            try {
+                while (gl.getError() !== gl.NO_ERROR);
+                const probe = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, probe);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 1, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array([0, 0, 0, 0]));
+                if (gl.getError() !== gl.NO_ERROR) floatTexOk = false;
+                gl.deleteTexture(probe);
+                gl.bindTexture(gl.TEXTURE_2D, null);
+            } catch (err) {
+                floatTexOk = false;
+            }
+        }
+        if (!floatTexOk) {
             renderer.dispose();
             canvas.remove();
+            scene3d.onReady?.();
             return;
         }
         await yieldFrame();
@@ -1341,7 +1358,7 @@
             const worldW = worldH * (vw / vh);
             worldDiag = Math.hypot(worldW, worldH);
             const xScale = Math.min(1.05, camera.aspect / 1.7);
-            const compact = isCompactMode();
+            const mobileCenter = isMobileViewport();
 
             const homeEl = document.getElementById('home');
             heroEndY = homeEl ? homeEl.offsetHeight * 0.65 : vh * 0.65;
@@ -1370,15 +1387,15 @@
             const expBox = expEl?.querySelector('.timeline')?.getBoundingClientRect();
             const contactBox = contactEl?.querySelector('.contact-form')?.getBoundingClientRect();
 
-            journeyStops = compact
+            journeyStops = mobileCenter
                 ? [
-                    { x: 0.55, y: 1.35, z: 0, scale: 2.8 },
-                    { x: 0.35, y: 0.1, z: 0, scale: 2.6 },
-                    { x: 0.35, y: 0.1, z: 0, scale: 2.6 },
-                    { x: 0.35, y: 0.1, z: 0, scale: 2.6 },
-                    { x: 0.0, y: 0.15, z: 0, scale: 2.7 },
-                    { x: 0.0, y: 0.15, z: 0, scale: 2.9 },
-                    { x: 0.0, y: 0.1, z: 0, scale: 2.1 },
+                    { x: 0.0, y: 0.12, z: 0, scale: 2.85 },
+                    { x: 0.0, y: 0.10, z: 0, scale: 2.75 },
+                    { x: 0.0, y: 0.10, z: 0, scale: 2.75 },
+                    { x: 0.0, y: 0.10, z: 0, scale: 2.75 },
+                    { x: 0.0, y: 0.12, z: 0, scale: 2.80 },
+                    { x: 0.0, y: 0.12, z: 0, scale: 3.00 },
+                    { x: 0.0, y: 0.10, z: 0, scale: 1.95 },
                 ]
                 : [
                     { x: 3.35 * xScale, y: -0.05, z: 0, scale: 4.05 }, // 0 dragon (#home)
@@ -1469,6 +1486,7 @@
             uLightMode: { value: 0 },
             uAnimRate: { value: reduceMotion ? 0 : (lowEnd ? 0.5 : 1) },
             uCurlAmp: { value: lowEnd ? 0 : 1 },
+            uMobileAlpha: { value: isMobileViewport() ? 0.35 : 1 },
             uJourneyMix: { value: 0 },
             uTextCol: { value: textColBounds },
             uSize: { value: (small ? 2.35 : 1.95) * dpr },
@@ -1512,6 +1530,7 @@
                 uniform float uLightMode;
                 uniform float uAnimRate;
                 uniform float uCurlAmp;
+                uniform float uMobileAlpha;
                 uniform float uJourneyMix;
                 uniform vec2 uTextCol;
                 uniform float uSize;
@@ -1756,11 +1775,11 @@
 
                     float baseA = (tone < 0.5 ? 0.94 : (tone < 1.5 ? 0.72 : 0.54)) + wave * 0.65 + breathFlame * 0.25 + writeGlow * 0.3;
                     float backFade = dot(baseN, viewDir) < 0.0 && tone >= 0.5 ? 0.78 : 1.0;
-                    vAlpha = baseA * backFade * aMul * uTexReady * camFade * mix(1.0, 1.18, uLightMode);
+                    vAlpha = baseA * backFade * aMul * uTexReady * camFade * mix(1.0, 1.18, uLightMode) * uMobileAlpha;
 
                     float screenX = (gl_Position.x / max(gl_Position.w, 0.001)) * 0.5 + 0.5;
                     float inTextCol = step(uTextCol.x, screenX) * step(screenX, uTextCol.y);
-                    vAlpha *= mix(1.0, 0.35, inTextCol * uJourneyMix * (1.0 - writeGlow));
+                    vAlpha *= mix(1.0, 0.35, inTextCol * uJourneyMix * (1.0 - writeGlow) * step(0.5, uMobileAlpha));
                 }
             `,
             fragmentShader: /* glsl */`
@@ -1921,6 +1940,7 @@
         }
 
         function resize() {
+            if (sceneDestroyed) return;
             const w = window.innerWidth;
             const h = window.innerHeight;
             activeDpr = root.classList.contains('perf-low') ? 1 : Math.min(window.devicePixelRatio, w < 768 ? 1.5 : 2);
@@ -1933,6 +1953,7 @@
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
             measureJourney();
+            uniforms.uMobileAlpha.value = isMobileViewport() ? 0.35 : 1;
             fillNamePoints();
             namePosAttr.needsUpdate = true;
             nameUAttr.needsUpdate = true;
@@ -1946,7 +1967,9 @@
 
         let lastT = 0;
         let animTime = 0;
+        let sceneDestroyed = false;
         function render(time) {
+            if (sceneDestroyed) return;
             const rawT = time * 0.001;
             const dt = lastT === 0 ? 0 : Math.min(1 / 30, Math.max(0, rawT - lastT));
             lastT = rawT;
@@ -1965,6 +1988,7 @@
             uniforms.uIntro.value = scene3d.intro;
             uniforms.uWrite.value = scene3d.write;
             uniforms.uWriteFade.value = reduceMotion || morphTestMode ? 0 : scene3d.writeFade;
+            uniforms.uMobileAlpha.value = isMobileViewport() ? 0.35 : 1;
             uniforms.uAnimRate.value = reduceMotion ? 0 : (root.classList.contains('perf-low') ? 0.5 : 1);
             uniforms.uCurlAmp.value = (reduceMotion || governorCurlOff || root.classList.contains('perf-low')) ? 0 : 1;
 
@@ -1990,6 +2014,20 @@
                 uniforms.uShapeScale.value = 4.3;
                 uniforms.uShapeRot.value.set(Math.sin(t * 0.65) * 0.22, Math.cos(t * 0.5) * 0.08);
                 window.__morphTestState = { from: cur, to: next, morph: +m.toFixed(3), texReady: +uniforms.uTexReady.value.toFixed(2), shapeLibReady: !!scene3d.shapeLib };
+            } else if (reduceMotion) {
+                const targetT = evalJourneyTarget(sy);
+                const nearest = Math.max(0, Math.min(6, Math.round(targetT)));
+                const stop = journeyStops[nearest] || { x: 3.3, y: 0, z: 0, scale: 4 };
+                const dMid = Math.abs(targetT - nearest);
+                uniforms.uFrom.value = nearest === 5 ? 4 : (nearest === 6 ? 5 : nearest);
+                uniforms.uTo.value = uniforms.uFrom.value;
+                uniforms.uMorph.value = 0;
+                uniforms.uCollapse.value = nearest === 5 ? 1 : 0;
+                uniforms.uBurst.value = 0;
+                uniforms.uShapePos.value.set(stop.x, stop.y, 0);
+                uniforms.uShapeScale.value = stop.scale;
+                uniforms.uShapeRot.value.set(0, 0);
+                uniforms.uOpacity.value = Math.max(0, Math.min(1, 1.0 - Math.max(0, dMid - 0.15) / 0.35));
             } else {
                 const targetT = evalJourneyTarget(sy);
                 curJourneyT = (dt > 0 && !reduceMotion)
@@ -2000,13 +2038,14 @@
                 const m = Math.max(0, Math.min(1, curJourneyT - seg));
                 const stopA = journeyStops[seg] || { x: 3.3, y: 0, z: 0, scale: 4 };
                 const stopB = journeyStops[Math.min(6, seg + 1)] || stopA;
-                const compact = isCompactMode();
+                const mobileView = isMobileViewport();
 
                 if (seg <= 3) {
-                    const bell = Math.sin(Math.PI * m);
-                    const rushZ = bell * (compact ? 3.2 : 4.8);
+                    const mEff = mobileView ? Math.max(0, Math.min(1, (m - 0.25) / 0.5)) : m;
+                    const bell = Math.sin(Math.PI * mEff);
+                    const rushZ = bell * (mobileView ? 2.4 : 4.8);
                     const centerKeep = 1.0 - bell * 0.88;
-                    const coverScale = bell * (compact ? 4.5 : Math.max(10.5, worldDiag * 0.72));
+                    const coverScale = bell * (mobileView ? 3.8 : Math.max(10.5, worldDiag * 0.72));
                     uniforms.uFrom.value = seg;
                     uniforms.uTo.value = seg + 1;
                     uniforms.uMorph.value = m;
@@ -2031,15 +2070,16 @@
                     const baseS = stopA.scale + (stopB.scale - stopA.scale) * m;
                     uniforms.uShapePos.value.set(
                         baseX + (0.0 - baseX) * projMix,
-                        baseY + (2.05 - baseY) * projMix,
+                        baseY + ((mobileView ? 0.12 : 2.05) - baseY) * projMix,
                         0
                     );
-                    uniforms.uShapeScale.value = baseS + ((compact ? 2.4 : 2.95) - baseS) * projMix;
+                    uniforms.uShapeScale.value = baseS + ((mobileView ? 2.5 : 2.95) - baseS) * projMix;
                 } else {
-                    const bell = Math.sin(Math.PI * m);
-                    const rushZ = bell * (compact ? 3.2 : 4.8);
+                    const mEff = mobileView ? Math.max(0, Math.min(1, (m - 0.25) / 0.5)) : m;
+                    const bell = Math.sin(Math.PI * mEff);
+                    const rushZ = bell * (mobileView ? 2.4 : 4.8);
                     const centerKeep = 1.0 - bell * 0.88;
-                    const coverScale = bell * (compact ? 4.5 : Math.max(10.5, worldDiag * 0.72));
+                    const coverScale = bell * (mobileView ? 3.8 : Math.max(10.5, worldDiag * 0.72));
                     uniforms.uFrom.value = 4;
                     uniforms.uTo.value = 5;
                     uniforms.uMorph.value = m;
@@ -2114,84 +2154,102 @@
         render(reduceMotion ? 0 : performance.now());
         scene3d.ready = true;
         if (scene3d.onReady) scene3d.onReady();
-        if (reduceMotion) {
-            const syncReduceFade = () => {
-                const hh = document.getElementById('home')?.offsetHeight || window.innerHeight;
-                const a = Math.max(0, Math.min(1, 1 - window.scrollY / (hh * 0.75)));
-                canvas.style.opacity = a.toFixed(3);
-                canvas.style.visibility = a <= 0.01 ? 'hidden' : 'visible';
-            };
-            window.addEventListener('scroll', syncReduceFade, { passive: true });
-            syncReduceFade();
-            return;
-        }
-        // FPS governor: curl swirl off -> drawRange -35% -> drop composer -> halve DPR + perf-low
-        let frames = 0;
-        let slowTime = 0;
-        let level = 0;
-        let prev = performance.now();
-        let canvasVisible = true;
         let loopActive = false;
         let rafId = 0;
-
-        const tick = () => {
-            if (document.hidden || !canvasVisible) return;
-            const now = performance.now();
-            const ft = now - prev;
-            if (root.classList.contains('perf-low') && ft < 30) return;
-            prev = now;
-            render(now);
-            frames++;
-            slowTime += Math.min(ft, 150);
-            const avg = slowTime / frames;
-            const severe = frames >= 6 && avg > 55;
-            if (severe || (slowTime >= 2000 && frames >= 10)) {
-                if ((severe || avg > 22) && level < 4) {
-                    level++;
-                    if (level === 1) {
-                        governorCurlOff = true;
-                        uniforms.uCurlAmp.value = 0;
-                    } else if (level === 2) {
-                        geometry.setDrawRange(0, Math.floor(COUNT * 0.65));
-                    } else if (level === 3) {
-                        dropComposer = true;
-                    } else if (level >= 4) {
-                        activeDpr = Math.max(1, activeDpr * 0.5);
-                        renderer.setPixelRatio(activeDpr);
-                        renderer.setSize(window.innerWidth, window.innerHeight, false);
-                        uniforms.uSize.value = (small ? 2.35 : 1.95) * activeDpr;
-                        root.classList.add('perf-low');
-                    }
-                }
-                frames = 0;
-                slowTime = 0;
-            }
+        let tickRef = null;
+        const syncReduceScroll = () => {
+            if (!sceneDestroyed) render(0);
+        };
+        const tearDownCanvas = () => {
+            if (sceneDestroyed) return;
+            sceneDestroyed = true;
+            loopActive = false;
+            cancelAnimationFrame(rafId);
+            if (hasGsap && tickRef) gsap.ticker.remove(tickRef);
+            window.removeEventListener('resize', resize);
+            window.removeEventListener('scroll', syncReduceScroll);
+            composer?.dispose?.();
+            geometry.dispose();
+            material.dispose();
+            placeholderTex.dispose();
+            renderer.dispose();
+            canvas.remove();
+            scene3d.onReady?.();
         };
 
-        const loop = () => {
-            tick();
-            if (loopActive) rafId = requestAnimationFrame(loop);
-        };
-        const syncLoop = () => {
-            const shouldRun = !document.hidden && canvasVisible;
-            if (shouldRun === loopActive) return;
-            loopActive = shouldRun;
-            if (shouldRun) {
+        if (reduceMotion) {
+            window.addEventListener('scroll', syncReduceScroll, { passive: true });
+        } else {
+            // FPS governor: curl swirl off -> drawRange -35% -> drop composer -> halve DPR + perf-low
+            let frames = 0;
+            let slowTime = 0;
+            let level = 0;
+            let prev = performance.now();
+            let canvasVisible = true;
+
+            const tick = () => {
+                if (sceneDestroyed || document.hidden || !canvasVisible) return;
                 const now = performance.now();
+                const ft = now - prev;
+                if (root.classList.contains('perf-low') && ft < 30) return;
                 prev = now;
-                lastT = now * 0.001;
-                if (hasGsap) gsap.ticker.add(tick);
-                else rafId = requestAnimationFrame(loop);
-            } else {
-                if (hasGsap) gsap.ticker.remove(tick);
-                else cancelAnimationFrame(rafId);
-            }
-        };
-        document.addEventListener('visibilitychange', syncLoop);
-        whenVisible(canvas, (on) => {
-            canvasVisible = on;
+                render(now);
+                frames++;
+                slowTime += Math.min(ft, 150);
+                const avg = slowTime / frames;
+                const severe = frames >= 6 && avg > 55;
+                if (severe || (slowTime >= 2000 && frames >= 10)) {
+                    if ((severe || avg > 22) && level < 4) {
+                        level++;
+                        if (level === 1) {
+                            governorCurlOff = true;
+                            uniforms.uCurlAmp.value = 0;
+                        } else if (level === 2) {
+                            geometry.setDrawRange(0, Math.floor(COUNT * 0.65));
+                        } else if (level === 3) {
+                            dropComposer = true;
+                        } else if (level >= 4) {
+                            activeDpr = Math.max(1, activeDpr * 0.5);
+                            renderer.setPixelRatio(activeDpr);
+                            renderer.setSize(window.innerWidth, window.innerHeight, false);
+                            uniforms.uSize.value = (small ? 2.35 : 1.95) * activeDpr;
+                            root.classList.add('perf-low');
+                        }
+                    }
+                    frames = 0;
+                    slowTime = 0;
+                }
+            };
+            tickRef = tick;
+
+            const loop = () => {
+                tick();
+                if (loopActive) rafId = requestAnimationFrame(loop);
+            };
+            const syncLoop = () => {
+                if (sceneDestroyed) return;
+                const shouldRun = !document.hidden && canvasVisible;
+                if (shouldRun === loopActive) return;
+                loopActive = shouldRun;
+                if (shouldRun) {
+                    const now = performance.now();
+                    prev = now;
+                    lastT = now * 0.001;
+                    if (hasGsap) gsap.ticker.add(tick);
+                    else rafId = requestAnimationFrame(loop);
+                } else {
+                    if (hasGsap) gsap.ticker.remove(tick);
+                    else cancelAnimationFrame(rafId);
+                }
+            };
+            document.addEventListener('visibilitychange', syncLoop);
+            whenVisible(canvas, (on) => {
+                canvasVisible = on;
+                syncLoop();
+            });
             syncLoop();
-        });
+            setTimeout(() => { if (!sceneDestroyed) initEnhancements(); }, 120);
+        }
         // Phase 22/23: Morphing creature shape library (SVG silhouettes + solar system + BP -> RGBA32F DataTextures)
         const SHAPE_TEX_W = TEX_W;
         const SHAPE_COUNT = COUNT;
@@ -2556,10 +2614,12 @@
                 uniforms.uTotalRows.value = packed.totalRows;
                 if (reduceMotion) {
                     uniforms.uTexReady.value = 1;
+                    measureJourney();
                     render(0);
                 }
             } catch (err) {
                 scene3d.shapeLibError = String(err);
+                tearDownCanvas();
             }
         };
         const scheduleShapeBuild = () => {
@@ -2572,9 +2632,6 @@
             }
         };
         scheduleShapeBuild();
-
-        syncLoop();
-        setTimeout(() => initEnhancements(), 120);
     }
 
 

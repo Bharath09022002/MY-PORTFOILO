@@ -41,3 +41,6 @@ Quick navigation: press Ctrl/⌘ + K or `/` on the site.
 - **CV:** edit `cv.html`, then regenerate the PDF while `npm run dev` is running:
   `"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --no-pdf-header-footer --print-to-pdf="public\Bharath-Parthipan-CV.pdf" http://localhost:5517/cv`
 - **AI knowledge:** `api/_profile.js` is everything the chat knows. Update it whenever the site changes.
+
+## Credits
+- Creature silhouettes (`dragon.svg`, `lion.svg`, `eagle.svg`, `butterfly.svg`) by [Lorc, game-icons.net](https://game-icons.net), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
