@@ -13,7 +13,7 @@ Opens on http://localhost:5517 (add `?motion=1` if Windows "reduce motion" is on
 ## Deploy on Vercel
 
 1. vercel.com → Add New → Project → import `MY-PORTFOILO`. Framework preset: **Other**. No build command.
-2. Project name: `bharathparthipan` (gives `bharathparthipan.vercel.app`). If you use another name or a custom domain, replace `bharathparthipan.vercel.app` in `index.html`, `case-study/field-service.html`, `sitemap.xml`, `robots.txt` and `public/og-card.png`'s footer text.
+2. The site is at `my-portfoilo-mocha.vercel.app`. If the address changes, replace it in `index.html`, `cv.html`, `case-study/*.html`, `sitemap.xml`, `robots.txt` and `public/og-card.png`'s footer text, then regenerate the CV PDF (see below).
 3. Settings → Environment Variables: `GEMINI_API_KEY`, and `RESEND_API_KEY` for the contact form (see `.env.example`).
 4. Analytics → enable Web Analytics. The script loads only on the deployed site.
 5. Google Search Console → add the site → submit `/sitemap.xml`.
