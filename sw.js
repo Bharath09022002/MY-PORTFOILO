@@ -1,11 +1,11 @@
-// Offline support. Pages: network first, cached copy when offline.
-// Static files and CDN libraries: cache first, refreshed in the background.
+// Offline support. Pages and the site's own JS and CSS: network first, cached copy when offline,
+// so a deploy shows up on the next visit. Other static files and CDN libraries: cache first, refreshed in the background.
 // /api is never cached. Bump VERSION to drop old caches after a deploy that renames files.
 const VERSION = 'bp-v5';
 const PRECACHE = [
     '/',
-    '/style.css',
-    '/script.js',
+    '/style.css?v=5',
+    '/script.js?v=5',
     '/scene.js',
     '/manifest.webmanifest',
     '/public/icons/icon-192.png',
@@ -29,11 +29,12 @@ self.addEventListener('fetch', (e) => {
     if (sameOrigin && url.pathname.startsWith('/api/')) return;
     if (!sameOrigin && !CDN.includes(url.hostname)) return;
 
-    if (req.mode === 'navigate') {
+    const page = req.mode === 'navigate';
+    if (page || (sameOrigin && /\.(js|css)$/.test(url.pathname))) {
         e.respondWith(
             fetch(req)
                 .then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); return res; })
-                .catch(() => caches.match(req).then((hit) => hit || caches.match('/'))),
+                .catch(() => caches.match(req).then((hit) => hit || (page ? caches.match('/') : Response.error()))),
         );
         return;
     }

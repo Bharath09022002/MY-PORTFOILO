@@ -3,7 +3,7 @@
 // Runs as a Vercel serverless function, and locally through dev-server.js.
 // The Gemini key is read from the GEMINI_API_KEY environment variable and never sent to the browser.
 import { SYSTEM_PROMPT } from './_profile.js';
-import { limited, clientIp, readBody, sameOrigin } from './_lib.js';
+import { limited, overDailyBudget, clientIp, readBody, sameOrigin } from './_lib.js';
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest';
@@ -12,17 +12,7 @@ const MAX_CHARS = 600;
 const MAX_OUTPUT_TOKENS = 500;
 const RATE_LIMIT = 20;              // requests
 const RATE_WINDOW_MS = 10 * 60e3;   // per 10 minutes per IP (best effort: per server instance)
-const DAILY_LIMIT = Number(process.env.CHAT_DAILY_LIMIT) || 1500; // all visitors, per instance per day
 const SOURCE_IDS = new Set(['about', 'services', 'experience', 'skills', 'projects', 'case-study', 'process', 'contact']);
-
-let day = '';
-let dayCount = 0;
-function overDailyBudget() {
-    const today = new Date().toISOString().slice(0, 10);
-    if (today !== day) { day = today; dayCount = 0; }
-    dayCount += 1;
-    return dayCount > DAILY_LIMIT;
-}
 
 function cleanMessages(raw) {
     if (!Array.isArray(raw)) return null;
@@ -61,10 +51,10 @@ export default async function handler(req, res) {
     if (limited(`chat:${clientIp(req)}`, RATE_LIMIT, RATE_WINDOW_MS)) {
         return res.status(429).json({ error: 'Too many questions in a short time. Try again in a few minutes.' });
     }
-    if (overDailyBudget()) return res.status(429).json({ error: 'The assistant has answered a lot today. Try again tomorrow.' });
 
     const messages = cleanMessages(readBody(req)?.messages);
     if (!messages) return res.status(400).json({ error: 'Send a question.' });
+    if (overDailyBudget()) return res.status(429).json({ error: 'The assistant has answered a lot today. Try again tomorrow.' });
 
     const payload = JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },

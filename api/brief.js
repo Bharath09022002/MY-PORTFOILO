@@ -2,7 +2,7 @@
 // GET  /api/brief  ->  { ok: boolean }
 // Turns a visitor's rough idea into a short project brief they can send through the contact form.
 // No prices or timelines: those depend on a real conversation.
-import { limited, clientIp, readBody, sameOrigin } from './_lib.js';
+import { limited, overDailyBudget, clientIp, readBody, sameOrigin } from './_lib.js';
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest';
@@ -53,6 +53,7 @@ export default async function handler(req, res) {
     const idea = clean(body.idea, 1500);
     const type = TYPES.includes(body.type) ? body.type : 'Something else';
     if (idea.length < 20) return res.status(400).json({ error: 'Describe your idea in a sentence or two (at least 20 characters).' });
+    if (overDailyBudget()) return res.status(429).json({ error: 'The brief helper has done a lot today. Try again tomorrow.' });
 
     const payload = JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
