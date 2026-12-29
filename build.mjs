@@ -1,5 +1,5 @@
 // npm run build  ->  dist/  (what Vercel serves; api/ stays at the root as serverless functions)
-// Minifies script.js, sw.js and style.css with esbuild; copies everything else as is.
+// Minifies script.js, scene.js, sw.js and style.css with esbuild; copies everything else as is.
 import { build } from 'esbuild';
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -9,7 +9,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(root, 'dist');
 
 const COPY = ['index.html', 'cv.html', '404.html', 'robots.txt', 'sitemap.xml', 'manifest.webmanifest', 'case-study', 'public'];
-const MINIFY = ['script.js', 'sw.js', 'style.css'];
+const MINIFY = ['script.js', 'scene.js', 'sw.js', 'style.css'];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });

@@ -51,7 +51,7 @@
       ]
     },
     {
-      "source": "/(script.js|style.css)",
+      "source": "/(script.js|scene.js|style.css)",
       "headers": [
         {
           "key": "Cache-Control",
