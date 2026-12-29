@@ -10,6 +10,8 @@ const FROM = process.env.CONTACT_FROM || 'Portfolio <onboarding@resend.dev>';
 const TYPES = new Set(['Web application', 'Mobile app', 'API or backend', 'Something else']);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const MAX_MESSAGE = 5000; // same limit as the form in script.js
+
 const clip = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 
 export default async function handler(req, res) {
@@ -33,9 +35,10 @@ export default async function handler(req, res) {
 
     const name = clip(body.name, 100);
     const email = clip(body.email, 200);
-    const message = clip(body.message, 5000);
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
     const type = TYPES.has(body.type) ? body.type : 'Something else';
     if (!name || !message || !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Fill in your name, a valid email and a message.' });
+    if (message.length > MAX_MESSAGE) return res.status(400).json({ error: `Your message is too long. Keep it under ${MAX_MESSAGE} characters.` });
 
     try {
         const upstream = await fetch('https://api.resend.com/emails', {

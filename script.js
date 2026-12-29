@@ -11,6 +11,7 @@
     // The form posts to api/contact.js (Resend). If that isn't configured or fails,
     // it falls back to opening the visitor's email app with the message filled in.
     const FORM_ENDPOINT = '/api/contact';
+    const MAX_MESSAGE = 5000; // same limit as api/contact.js
     const EMAIL = 'bharath.parthiban.official@gmail.com';
     // Paste your Cal.com or Calendly link here to show the "Book a call" buttons. Empty = hidden.
     const BOOKING_URL = '';
@@ -271,14 +272,78 @@
     }
 
     let ensureBelowFold = () => {};
-    function scrollToTarget(target) {
+    // Where the page has to scroll to. A pinned section's on-screen position is not its place
+    // in the page, so those use the start of their pin.
+    function targetTop(target) {
+        if (typeof target === 'number') return target;
+        const pin = hasGsap ? ScrollTrigger.getAll().find((t) => t.pin && t.trigger === target) : null;
+        return pin ? pin.start : target.getBoundingClientRect().top + window.scrollY;
+    }
+
+    // The last place a link sent the visitor, for a few seconds or until they scroll or press something.
+    // Content that loads late (the brief) changes the page height, so the target is checked again.
+    const HOLD_MS = 8000;
+    let heldTarget = null;
+    let heldAt = 0;
+    let arrived = false;
+    function scrollToTarget(target, { immediate = false } = {}) {
         ensureBelowFold();
-        if (lenis) {
-            lenis.scrollTo(target, { offset: 0, duration: 1.4 });
-        } else {
-            const top = target === 0 ? 0 : target.getBoundingClientRect().top + window.scrollY;
-            window.scrollTo({ top, behavior: reduceMotion ? 'auto' : 'smooth' });
+        heldAt = performance.now();
+        moveTo(target, immediate);
+    }
+    function moveTo(target, immediate) {
+        if (!lenis) {
+            window.scrollTo({ top: targetTop(target), behavior: reduceMotion || immediate ? 'auto' : 'smooth' });
+            return;
         }
+        heldTarget = target;
+        arrived = immediate;
+        lenis.resize();
+        lenis.scrollTo(targetTop(target), {
+            duration: 1.4, immediate, force: immediate,
+            onComplete: () => {
+                if (immediate) return;
+                arrived = true;
+                settleTarget();
+            },
+        });
+    }
+    function settleTarget() {
+        if (heldTarget === null || performance.now() - heldAt > HOLD_MS) return;
+        const end = document.documentElement.scrollHeight - window.innerHeight;
+        if (Math.abs(Math.min(end, targetTop(heldTarget)) - window.scrollY) > 2) moveTo(heldTarget, arrived);
+    }
+    if (lenis) {
+        const release = () => { heldTarget = null; };
+        ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((type) => window.addEventListener(type, release, { passive: true, capture: true }));
+        // Late content (skill sphere, brief) changes the page height, which leaves the pins measured wrong.
+        // Measure again once scrolling stops, then correct the place a link led to.
+        let measuredHeight = 0;
+        let refreshTimer = 0;
+        ScrollTrigger.addEventListener('refresh', () => {
+            measuredHeight = document.documentElement.scrollHeight;
+            requestAnimationFrame(settleTarget);
+        });
+        if ('ResizeObserver' in window) {
+            new ResizeObserver(() => {
+                clearTimeout(refreshTimer);
+                refreshTimer = setTimeout(() => {
+                    if (measuredHeight && document.documentElement.scrollHeight !== measuredHeight) ScrollTrigger.refresh(true);
+                }, 150);
+            }).observe(document.body);
+        }
+        window.addEventListener('load', settleTarget);
+    }
+
+    // Opens /#projects and similar links at the right place. The browser jumps before the pinned
+    // sections add their height. Reloads keep the browser's own restored position.
+    function openHashLink() {
+        const id = location.hash.slice(1);
+        const target = id && document.getElementById(id);
+        if (!target || id === 'home') return;
+        if (performance.getEntriesByType('navigation')[0]?.type !== 'navigate') return;
+        ScrollTrigger.refresh();
+        scrollToTarget(target, { immediate: true });
     }
 
     // ---- Navigation ---------------------------------------------------
@@ -442,6 +507,13 @@
         if (firstBad) {
             showStatus(firstBad === fields.email ? 'Enter a valid email address so I can reply.' : 'Fill in your name, email and message.', 'error');
             firstBad.focus();
+            return;
+        }
+        const extra = fields.message.value.trim().length - MAX_MESSAGE;
+        if (extra > 0) {
+            fields.message.setAttribute('aria-invalid', 'true');
+            showStatus(`Your message is ${extra} character${extra === 1 ? '' : 's'} too long. The limit is ${MAX_MESSAGE}.`, 'error');
+            fields.message.focus();
             return;
         }
 
@@ -945,6 +1017,7 @@
             });
 
             projectsST = slide.scrollTrigger;
+            initProjectDrag();
             items.forEach((item, i) => {
                 const media = item.querySelector('.project-media');
                 if (media && i > 0) {
@@ -1139,6 +1212,7 @@
             },
         });
 
+        openHashLink();
         };
         setTimeout(ensureBelowFold, 80);
     }
@@ -3330,47 +3404,54 @@
                 el.addEventListener('pointerleave', () => { rx(0); ry(0); });
             });
         }
+    }
 
-        // Projects: drag the track sideways (moves the page through the pinned range)
+    // Projects: drag the track sideways (moves the page through the pinned range).
+    // Called once the projects pin exists.
+    function initProjectDrag() {
         const viewport = document.querySelector('.projects-viewport');
         const cursor = document.getElementById('cursor');
         const cursorLabel = document.getElementById('cursorLabel');
-        if (fine && lenis && viewport && projectsST) {
-            viewport.classList.add('is-draggable');
-            let drag = null;
-            let moved = false;
-            viewport.addEventListener('pointerenter', () => { cursorLabel.textContent = 'Drag'; cursor.classList.add('is-label'); });
-            viewport.addEventListener('pointerleave', () => cursor.classList.remove('is-label'));
-            viewport.addEventListener('pointerdown', (e) => {
-                if (e.button !== 0) return;
-                drag = { x: e.clientX, scroll: lenis.scroll };
+        if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches || !lenis || !viewport || !projectsST) return;
+        viewport.classList.add('is-draggable');
+        let drag = null;
+        let moved = false;
+        viewport.addEventListener('pointerenter', () => { cursorLabel.textContent = 'Drag'; cursor.classList.add('is-label'); });
+        viewport.addEventListener('pointerleave', () => cursor.classList.remove('is-label'));
+        // Links and images would otherwise start the browser's own drag and cancel ours
+        viewport.addEventListener('dragstart', (e) => e.preventDefault());
+        viewport.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || e.pointerType === 'touch') return;
+            drag = { x: e.clientX, scroll: lenis.scroll };
+            moved = false;
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (!drag) return;
+            const dx = e.clientX - drag.x;
+            if (!moved && Math.abs(dx) < 6) return;
+            if (!moved) {
+                moved = true;
+                viewport.classList.add('is-dragging');
+            }
+            const target = Math.min(projectsST.end, Math.max(projectsST.start, drag.scroll - dx * 1.4));
+            lenis.scrollTo(target, { immediate: true });
+        }, { passive: true });
+        const endDrag = () => {
+            if (!drag) return;
+            drag = null;
+            viewport.classList.remove('is-dragging');
+            setTimeout(() => { moved = false; }, 0); // after the click that follows a drag
+        };
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
+        viewport.addEventListener('click', (e) => {
+            if (moved) {
+                e.preventDefault();
+                e.stopPropagation();
                 moved = false;
-            });
-            window.addEventListener('pointermove', (e) => {
-                if (!drag) return;
-                const dx = e.clientX - drag.x;
-                if (!moved && Math.abs(dx) < 6) return;
-                if (!moved) {
-                    moved = true;
-                    viewport.classList.add('is-dragging');
-                }
-                const target = Math.min(projectsST.end, Math.max(projectsST.start, drag.scroll - dx * 1.4));
-                lenis.scrollTo(target, { immediate: true });
-            }, { passive: true });
-            window.addEventListener('pointerup', () => {
-                drag = null;
-                viewport.classList.remove('is-dragging');
-            });
-            viewport.addEventListener('click', (e) => {
-                if (moved) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    moved = false;
-                }
-            }, true);
-        }
+            }
+        }, true);
     }
-
 
     // ---- Sound switch ----------------------------------------------------
     const soundToggle = document.getElementById('soundToggle');

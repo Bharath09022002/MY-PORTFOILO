@@ -1,13 +1,13 @@
 # Bug report: portfolio site
 
-Checked at commit `bd5a017` on 2026-12-28. No code was changed.
+Checked at commit `bd5a017` on 2026-12-28.
 
 **Tags**
 - **Verified**: I ran it and saw it fail.
 - **Likely**: the code path is clear, but I did not trigger it.
 - **Guess**: needs a test before anyone fixes it.
 
-**Fix first:** 1, 2, 3, 4 (visitors hit these), then 11 and 12 (API limits), then 15 (dev server).
+**Fixed on 2026-12-29:** 1, 2, 3, 4, 11 and 12. The other bugs are still open. Line numbers refer to `bd5a017`.
 
 | # | Bug | Type | Tag |
 |---|---|---|---|
